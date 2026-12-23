@@ -9,7 +9,7 @@ class ThemeService
     private array $settings = [];
     public const DEFAULTS = [
         'primary'=>'#20A34A', 'secondary'=>'#4691CE', 'accent'=>'#EC3137',
-        'sidebar_bg'=>'#FFFFFF', 'sidebar_text'=>'#4691CE', 'sidebar_active'=>'#4691CE',
+        'sidebar_bg'=>'#FFFFFF', 'sidebar_text'=>'#4691CE', 'sidebar_active'=>'#DCFCE7',
         'header_bg'=>'#FFFFFF', 'header_text'=>'#1E293B',
         'page_bg'=>'#F1F5F9', 'page_text'=>'#1E293B',
         'button'=>'#20A34A', 'link'=>'#4691CE', 'border'=>'#CBD5E1',
@@ -70,6 +70,8 @@ class ThemeService
         $c=$this->normalize($colors);$vars=[];
         foreach($c as $key=>$value) $vars['--theme-'.str_replace('_','-',$key)]=$value;
         foreach(['primary','secondary','accent','button','sidebar_active'] as $key) $vars['--theme-'.str_replace('_','-',$key).'-text']=self::brandText($c[$key]);
+        // A light active highlight keeps the sidebar text colour when it stays readable (3:1).
+        if(self::contrast($c['sidebar_active'],$c['sidebar_text'])>=3) $vars['--theme-sidebar-active-text']=$c['sidebar_text'];
         foreach(['primary','secondary','accent'] as $key) $vars['--theme-'.$key.'-ink']=self::ink($c[$key]);
         $vars['--theme-header-bg-text']=$c['header_text'];$vars['--theme-page-bg-text']=$c['page_text'];
         $vars['--theme-link-ink']=self::ink($c['link']);

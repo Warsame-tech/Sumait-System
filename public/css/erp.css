@@ -604,7 +604,7 @@ button:disabled {
 /* Original supplied hospital wordmark, without cropping or stretching. */
 :root { --hospital-logo-blue:var(--theme-primary); --hospital-logo-green:var(--theme-secondary); --hospital-logo-red:var(--theme-accent); }
 .hospital-brand-logo { display:block; width:100%; height:auto; object-fit:contain; background:#fff; border-radius:5px; padding:4px; }
-.hospital-sidebar-brand { width:100%; max-width:240px; }
+.hospital-sidebar-brand { width:100%; max-width:180px; }
 .hospital-sidebar-brand .hospital-brand-logo { width:100%; max-height:100px; padding:0; background:transparent; border-radius:0; box-shadow:none; }
 .hospital-sidebar-brand.is-collapsed { width:44px; }
 .hospital-sidebar-brand.is-collapsed .hospital-brand-logo { width:44px; }

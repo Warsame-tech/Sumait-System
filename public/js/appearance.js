@@ -20,6 +20,7 @@
         const apply = colors => {
             Object.entries(colors).forEach(([k,v])=>set(k,v));
             ['primary','secondary','accent','button','sidebar_active'].forEach(k=>set(k+'_text',brandFg(colors[k])));
+            if(contrast(colors.sidebar_active,colors.sidebar_text)>=3) set('sidebar_active_text',colors.sidebar_text);
             ['primary','secondary','accent'].forEach(k=>set(k+'_ink',ink(colors[k])));
             set('header_bg_text',colors.header_text);set('page_bg_text',colors.page_text);set('link_ink',ink(colors.link));set('preview_link',ink(colors.link,colors.page_bg));
             set('content_text',fg(colors.page_bg));

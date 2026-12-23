@@ -56,6 +56,12 @@ it('uses white brand text whenever it reaches 3:1 and black on light brand colou
     foreach(['#FFFFFF','#000000','#4691CE','#20A34A','#EC3137','#FACC15'] as $color)
         expect(ThemeService::contrast($color,ThemeService::brandText($color)))->toBeGreaterThanOrEqual(3);
 });
+it('keeps the sidebar text colour on a light active highlight only when readable', function () {
+    $vars=app(ThemeService::class)->variables(ThemeService::DEFAULTS);
+    expect($vars['--theme-sidebar-active'])->toBe('#DCFCE7')->and($vars['--theme-sidebar-active-text'])->toBe('#4691CE');
+    $dark=app(ThemeService::class)->variables(['sidebar_bg'=>'#FFFFFF','sidebar_text'=>'#4691CE','sidebar_active'=>'#4691CE']);
+    expect($dark['--theme-sidebar-active-text'])->toBe('#FFFFFF');
+});
 it('falls back safely for malformed data or missing custom files', function () {
     DB::table('system_settings')->insert(['key'=>'theme','value'=>'broken']);
     expect(app(ThemeService::class)->colors())->toBe(ThemeService::DEFAULTS);

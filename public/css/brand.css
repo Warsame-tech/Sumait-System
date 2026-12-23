@@ -929,7 +929,10 @@ body { background-color:var(--theme-page-bg) !important; }
 body { color:var(--theme-page-text) !important; }
 .erp-themed-header { color:var(--theme-header-text); }
 .erp-sidebar-active { background:var(--theme-sidebar-active) !important; color:var(--theme-sidebar-active-text) !important; }
-.erp-themed-sidebar .erp-sidebar-active :where(p,span,i) { color:inherit !important; }
+.erp-themed-sidebar .erp-sidebar-active :where(p,span,i,svg) { color:inherit !important; }
+/* Sidebar labels are semibold; hover uses a lighter shade of the active highlight (light green by default). */
+.erp-themed-sidebar nav :where(a,button) { font-weight:600 !important; }
+.erp-themed-sidebar nav :where(a,button):not(.erp-sidebar-active):hover { background-color:color-mix(in srgb, var(--theme-sidebar-active) 65%, var(--theme-sidebar-bg)) !important; }
 .erp-btn-primary,.erp-btn-success,.appearance-preview-button { background:var(--theme-button); color:var(--theme-button-text); }
 .erp-btn-primary:hover,.erp-btn-success:hover { background:var(--theme-button); filter:brightness(.95); }
 .erp-btn-outline,.erp-btn-secondary { border:1px solid var(--theme-border); }
