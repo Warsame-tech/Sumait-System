@@ -954,6 +954,13 @@ button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-second
  background-color:var(--theme-button) !important; color:var(--theme-button-text) !important;
 }
 button[class*="-primary"] :where(span,i) { color:inherit !important; }
+/* Filled action buttons always use bold white text. */
+button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-secondary)]"],button[class*="-primary"],
+a[class~="bg-[var(--theme-primary)]"],a[class~="bg-[var(--theme-secondary)]"],a[class*="-primary"],
+.erp-btn-primary,.erp-btn-success,.swal2-confirm { color:#fff !important; font-weight:700 !important; }
+:is(button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-secondary)]"],button[class*="-primary"],
+a[class~="bg-[var(--theme-primary)]"],a[class~="bg-[var(--theme-secondary)]"],a[class*="-primary"],
+.erp-btn-primary,.erp-btn-success) :where(span,i,svg) { color:#fff !important; font-weight:inherit !important; }
 /* Every document image uses the same safe width, including legacy inline letterheads. */
 img[data-hospital-logo]:not(.hospital-brand-logo):not(.hospital-header-logo):not(.hospital-login-logo) { width:var(--theme-logo-width) !important; max-width:100%; max-height:100px; height:auto !important; object-fit:contain; }
 .appearance-preview-link { color:var(--theme-preview-link,var(--theme-link-ink)); }
