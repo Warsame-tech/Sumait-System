@@ -954,6 +954,12 @@ button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-second
  background-color:var(--theme-button) !important; color:var(--theme-button-text) !important;
 }
 button[class*="-primary"] :where(span,i) { color:inherit !important; }
+/* Brand-coloured bars (dialog headers, banners) always use white text. */
+:is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) { color:#fff !important; }
+:is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:#fff !important; }
+/* White boxes placed inside a bar keep dark text. */
+:is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) [class~="bg-white"],
+:is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) [class~="bg-white"] :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:#1E293B !important; }
 /* Filled action buttons always use bold white text. */
 button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-secondary)]"],button[class*="-primary"],
 a[class~="bg-[var(--theme-primary)]"],a[class~="bg-[var(--theme-secondary)]"],a[class*="-primary"],
