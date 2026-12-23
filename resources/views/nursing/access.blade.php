@@ -1,0 +1,8 @@
+@extends('layouts.app')
+@section('title','Nursing Room Access')
+@include('nursing._assets')
+@section('content')
+<main class="ns-page"><header class="ns-heading"><div><span class="ns-eyebrow">Nursing · Administration</span><h1>Room Access</h1></div><a class="ns-button ns-secondary" href="{{ route('nursing.dashboard.index') }}">Nursing Dashboard</a></header>@include('nursing._alerts')
+<section class="ns-card"><form method="get" class="ns-filter"><label class="ns-search">User<select name="user_id" required><option value="">Select user</option>@foreach($users as $user)<option value="{{ $user->id }}" @selected(request('user_id')==$user->id)>{{ $user->name }} · {{ $user->username }} · {{ $user->group?->name }}</option>@endforeach</select></label><button class="ns-button">Load Access</button></form><p>Assign the rooms this user may view and manage. Group Permissions determine the permitted actions. Users with Room Access edit permission administer all rooms.</p></section>
+@if(request('user_id'))<section class="ns-card"><form method="post" action="{{ route('nursing.access.store') }}">@csrf<input type="hidden" name="user_id" value="{{ request('user_id') }}"><div class="ns-room-access">@forelse($rooms as $room)<label><input type="checkbox" name="room_ids[]" value="{{ $room->id }}" @checked(in_array($room->id,$selected))> <span><strong>Room {{ $room->room_number }}</strong><small>{{ $room->room_name }} · {{ $room->room_code }} · {{ ucfirst($room->room_type) }} · {{ $room->status }}</small></span></label>@empty<p>No rooms configured.</p>@endforelse</div>@if(app(\App\Services\Nursing\NursingAccess::class)->can(auth()->user(),'access','can_edit'))<button class="ns-button">Save Room Access</button>@endif</form></section>@endif</main>
+@endsection

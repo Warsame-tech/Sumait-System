@@ -1,0 +1,15 @@
+@extends('layouts.app')
+@section('title','Requested Medicines')
+@section('content')
+<div class="ph-page"><h1>Requested Medicines</h1>@include('pharmacy._nav')
+<form class="ph-card ph-filters" method="get">
+@foreach(['uhid'=>'Patient UHID','patient'=>'Patient name','search'=>'Medicine / reference','from'=>'From date','to'=>'To date'] as $f=>$label)<label>{{ $label }}<input name="{{ $f }}" value="{{ request($f) }}" type="{{ in_array($f,['from','to'])?'date':'text' }}"></label>@endforeach
+<label>Doctor<select name="doctor_id"><option value="">All</option>@foreach($doctors as $doctor)<option value="{{ $doctor->id }}" @selected(request('doctor_id')==$doctor->id)>{{ $doctor->employee?->full_name }}</option>@endforeach</select></label>
+<label>Medicine<select name="medicine_id"><option value="">All</option>@foreach($medicines as $m)<option value="{{ $m->id }}" @selected(request('medicine_id')==$m->id)>{{ $m->name }}</option>@endforeach</select></label>
+<label>Pharmacy<select name="store_id"><option value="">All authorized</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected(request('store_id')==$store->id)>{{ $store->name }}</option>@endforeach</select></label>
+<label>Status<select name="status"><option value="">Outstanding</option>@foreach(['Pending','Partially Dispensed','Fully Dispensed','Cancelled'] as $s)<option @selected(request('status')===$s)>{{ $s }}</option>@endforeach</select></label>
+<label>Per page<select name="per_page">@foreach([10,25,50,100] as $n)<option @selected(request('per_page',25)==$n)>{{ $n }}</option>@endforeach</select></label><button type="submit">Filter</button></form>
+<div class="ph-card ph-scroll"><table class="ph-table"><thead><tr>@foreach(['Date / Consultation','Patient','Doctor','Medicines','Status','Destination','Action'] as $h)<th>{{ $h }}</th>@endforeach</tr></thead><tbody>
+@forelse($requests as $group)<tr><td>{{ \Carbon\CarbonImmutable::parse($group->request_date)->format('d M Y') }}<small>{{ $group->consultation_no }}</small></td><td>{{ $group->patient->uhid }}<small>{{ $group->patient->full_name }}</small></td><td>{{ $group->doctor?->employee?->full_name }}</td><td><strong>{{ $group->medicine_count }}</strong></td><td>{{ $group->status }}</td><td>{{ $group->destination }}</td><td><a class="ph-link" href="{{ app(\App\Services\PermissionService::class)->can(auth()->user(),'pharmacy.sales.index','can_create') && $group->status!=='Cancelled' ? route('pharmacy.sales.create',['consultation_id'=>$group->consultation_id,'order_id'=>($group->inpatient_admission_id??null)?$group->id:null,'store_id'=>$group->destination_id,'request_date'=>$group->request_date]) : route('pharmacy.requests.show',$group->id) }}">View Details</a></td></tr>@empty<tr><td colspan="7">No matching requested medicines.</td></tr>@endforelse
+</tbody></table></div>{{ $requests->links() }}</div>
+@endsection

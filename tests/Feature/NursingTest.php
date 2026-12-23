@@ -1,0 +1,196 @@
+<?php
+
+use App\Models\{AccountingAuditLog, Bed, ClinicalOrder, ClinicalTerm, Consultation, Department, Doctor, Employee, Group, InpatientAdmission, JournalEntry, Menu, NursingEntry, NursingServiceItem, NursingServiceRequest, Patient, Permission, Room, Store, Submenu, User};
+use App\Services\Nursing\{NursingAccess, NursingWorkspace};
+use App\Services\Inpatient\{AdmissionService, ChargingPolicyService, RoomManagementService};
+use Carbon\CarbonImmutable;
+use Database\Seeders\{InpatientMenuSeeder, NursingMenuSeeder};
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+beforeEach(function () {
+    config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:','cache.default'=>'array','app.timezone'=>'Africa/Mogadishu']);
+    DB::purge('sqlite');
+    DB::connection()->getPdo()->sqliteCreateFunction('CONCAT_WS',fn($separator,...$parts)=>implode($separator,array_filter($parts,fn($v)=>$v!==null)));
+    DB::connection()->getPdo()->sqliteCreateFunction('CONCAT',fn(...$parts)=>implode('',$parts));
+    foreach(glob(database_path('migrations/2026_10_2[123]_*.php')) as $file) (require $file)->up();
+    foreach(['2026_10_24_080000_create_diagnostic_masters.php','2026_10_24_100000_create_pathology_masters.php','2026_10_25_120000_create_shared_item_master.php','2026_10_26_180000_create_stores_master.php',
+        '2026_10_26_200000_create_goods_receipt_management.php','2026_10_26_220000_create_inventory_ledger.php','2026_11_04_140000_create_clinical_workspace.php','2026_11_06_120000_create_opd_bills.php','2026_11_06_130000_add_discount_to_opd_bill_lines.php',
+        '2026_12_08_150000_create_pharmacy_sales.php','2026_12_08_180000_create_inpatient_foundation.php','2026_12_21_130000_add_secondary_doctor_to_inpatient_admissions.php','2026_12_21_140000_allow_direct_inpatient_admission.php',
+        '2026_12_21_150000_add_inpatient_intake_details.php','2026_12_21_160000_add_inpatient_admission_deposit.php','2026_12_22_140000_link_service_orders_to_admissions.php','2026_12_22_160000_create_nursing_workspace.php'] as $file) (require database_path('migrations/'.$file))->up();
+    $this->travelTo(CarbonImmutable::parse('2026-12-22 15:00:00','Africa/Mogadishu'));
+    $adminGroup=Group::create(['name'=>'Super Administrator','is_active'=>true]);
+    $this->admin=User::create(['group_id'=>$adminGroup->id,'username'=>'nursing-admin','password'=>'password','is_active'=>true]);
+    $this->seed([InpatientMenuSeeder::class,NursingMenuSeeder::class]);
+    $this->dept=Department::create(['code'=>'NUR','name'=>'Inpatient Department','department_type'=>'clinical','has_admission'=>true,'has_consultation'=>true,'is_active'=>true]);
+    foreach(['job_types','job_functions','branches','designations'] as $table)DB::table($table)->insert($table==='job_types'?['name'=>'Test']:['name'=>'Test','code'=>'NUR']);
+    $employee=Employee::create(['employee_no'=>'NUR-DOC','first_name'=>'Assigned','last_name'=>'Doctor','sex'=>'female','phone'=>'0','employment_status'=>'active','department_id'=>$this->dept->id,'job_type_id'=>1,'job_function_id'=>1,'branch_id'=>1,'designation_id'=>1]);
+    $this->doctor=Doctor::create(['employee_id'=>$employee->id,'consultation_fee'=>0,'is_active'=>true]);
+    $this->patient=Patient::create(['uhid'=>'NUR-TEST','first_name'=>'Existing','last_name'=>'Patient','date_of_birth'=>'1990-01-01','gender'=>'female','mobile_number'=>'0','is_active'=>true]);
+    $this->room=app(RoomManagementService::class)->saveRoom($this->admin,['room_code'=>'NUR-R1','room_number'=>'1','room_type'=>'shared','maximum_beds'=>2,'billing_basis'=>'per_bed','base_rate'=>'10.00','exclusive_occupancy'=>false,'status'=>'active']);
+    $this->bed=app(RoomManagementService::class)->saveBed($this->admin,$this->room,['bed_code'=>'NUR-B1','bed_number'=>'1','status'=>'available']);
+    $this->emptyBed=app(RoomManagementService::class)->saveBed($this->admin,$this->room,['bed_code'=>'NUR-B2','bed_number'=>'2','status'=>'available']);
+    $this->admission=app(AdmissionService::class)->admit($this->admin,null,['request_key'=>(string)Str::uuid(),'room_id'=>$this->room->id,'bed_id'=>$this->bed->id,'admission_date'=>now()->subDay()->toDateTimeString(),
+        'attending_doctor_id'=>$this->doctor->id,'department_id'=>$this->dept->id,'admission_type'=>'direct','admission_reason'=>'Existing admission','priority'=>'routine'], $this->patient->id);
+    $group=Group::create(['name'=>'Nursing Test','is_active'=>true]);
+    $this->nurse=User::create(['group_id'=>$group->id,'username'=>'nurse','password'=>'password','is_active'=>true]);
+    foreach(['dashboard','chart','requests'] as $page) Permission::create(['group_id'=>$group->id,'submenu_id'=>Submenu::where('route_name','nursing.'.$page.'.index')->value('id'),'can_view'=>true,'can_create'=>true,'can_edit'=>true]);
+    DB::table('nursing_room_access')->insert(['user_id'=>$this->nurse->id,'room_id'=>$this->room->id,'granted_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+    $this->workspace=app(NursingWorkspace::class);
+    $this->procedure=DB::table('clinical_terms')->insertGetId(['kind'=>'procedure','name'=>'Existing procedure','name_key'=>'existing procedure','is_active'=>true,'created_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+    $this->actingAs($this->nurse);
+});
+
+function nursingEntryInput(array $overrides=[]): array {return array_replace(['request_key'=>(string)Str::uuid(),'kind'=>'note','recorded_at'=>now()->toDateTimeString(),'notes'=>'Actual recorded nursing observation.'], $overrides);}
+function nursingRequestInput($t,array $overrides=[]):array {return array_replace(['request_key'=>(string)Str::uuid(),'doctor_id'=>$t->doctor->id,'items'=>[['kind'=>'procedure','id'=>$t->procedure]]],$overrides);}
+function nursingGrant($user,string $page,array $fields):void { Permission::where('group_id',$user->group_id)->where('submenu_id',Submenu::where('route_name','nursing.'.$page.'.index')->value('id'))->update($fields); }
+
+test('nursing dashboard uses actual assigned beds and shows an admission chart in the existing theme',function(){
+    $response=$this->get(route('nursing.dashboard.index'))->assertOk()->assertSee('Nursing Dashboard')->assertSee('NUR-TEST');
+    expect($response->viewData('counts')->all())->toMatchArray(['occupied'=>1,'available'=>1]);
+    $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('Existing Patient')->assertSee('Record Vitals')->assertSee('Admission Service Requests')->assertDontSee('Service Charges &amp; Amount Due',false);
+    $this->get(route('nursing.chart.index'))->assertOk();$this->get(route('nursing.requests.index'))->assertOk();
+    $this->get(route('nursing.dashboard.index',['search'=>'Existing Patient']))->assertOk()->assertSee('NUR-TEST');
+    $board=$this->get(route('nursing.dashboard.index',['view'=>'beds','search'=>'NUR-TEST']))->assertOk();
+    expect($board->viewData('visibleBeds'))->toHaveCount(1);
+});
+
+test('nursing room authorization prevents direct URL and mutation leaks even with menu permissions',function(){
+    DB::table('nursing_room_access')->where('user_id',$this->nurse->id)->delete();
+    $response=$this->get(route('nursing.dashboard.index'))->assertOk()->assertDontSee('NUR-TEST')->assertSee('No rooms are assigned');
+    expect($response->viewData('counts'))->toHaveCount(0);
+    $this->get(route('nursing.chart.show',$this->admission))->assertForbidden();
+    $this->getJson(route('nursing.catalog',$this->admission).'?kind=procedure')->assertForbidden();
+    $this->post(route('nursing.entries.store',$this->admission),nursingEntryInput())->assertForbidden();
+    $this->post(route('nursing.services.store',$this->admission),nursingRequestInput($this))->assertForbidden();
+    $this->get(route('nursing.access.index'))->assertForbidden();
+    expect(NursingEntry::count())->toBe(0)->and(NursingServiceRequest::count())->toBe(0);
+});
+
+test('nursing entries are signed immutable admission scoped idempotent and use EAT times',function(){
+    $input=nursingEntryInput(['kind'=>'vitals','temperature'=>'36.7','pulse'=>76,'spo2'=>99]);
+    $entry=$this->workspace->entry($this->nurse,$this->admission,$input);
+    $again=$this->workspace->entry($this->nurse,$this->admission,$input);
+    expect($again->id)->toBe($entry->id)->and(NursingEntry::count())->toBe(1)->and($entry->created_by)->toBe($this->nurse->id)->and($entry->recorded_at->format('H:i:s'))->toBe('15:00:00');
+    expect(fn()=>$entry->update(['content'=>['notes'=>'Changed']]))->toThrow(DomainException::class);
+    expect(fn()=>$this->workspace->entry($this->nurse,$this->admission,array_replace($input,['pulse'=>80])))->toThrow(HttpException::class);
+    $response=$this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('36.7')->assertSee('22 Dec 2026 15:00:00');
+    expect(JournalEntry::count())->toBe(0)->and(ClinicalOrder::count())->toBe(0);
+});
+
+test('corrections append a new entry without replacing original signed records',function(){
+    $first=$this->workspace->entry($this->nurse,$this->admission,nursingEntryInput());$original=$first->fresh()->getRawOriginal();
+    $next=$this->workspace->entry($this->nurse,$this->admission,nursingEntryInput(['supersedes_id'=>$first->id,'correction_reason'=>'Corrected transcription','notes'=>'Correct observation']));
+    expect($next->supersedes_id)->toBe($first->id)->and($first->fresh()->getRawOriginal())->toBe($original)->and(NursingEntry::count())->toBe(2);
+    expect(fn()=>$this->workspace->entry($this->nurse,$this->admission,nursingEntryInput(['recorded_at'=>now()->subDays(3)->toDateTimeString()])))->toThrow(HttpException::class);
+});
+
+test('discharge intimation changes board status without discharge bed release or accounting',function(){
+    $before=$this->admission->fresh()->getRawOriginal();$bed=$this->bed->fresh()->getRawOriginal();
+    $this->workspace->notice($this->nurse,$this->admission,['version'=>0,'discharge_notice'=>true,'expected_discharge_at'=>now()->addHour()->toDateTimeString(),'reason'=>'Medical team notified']);
+    $r=$this->get(route('nursing.dashboard.index'))->assertOk();expect($r->viewData('counts')->get('discharge_notice'))->toBe(1);
+    expect($this->admission->fresh()->getRawOriginal())->toBe($before)->and($this->bed->fresh()->getRawOriginal())->toBe($bed)->and(JournalEntry::count())->toBe(0);
+    expect(fn()=>$this->workspace->notice($this->nurse,$this->admission,['version'=>0,'discharge_notice'=>false,'reason'=>'Withdrawn']))->toThrow(HttpException::class);
+    $this->workspace->notice($this->nurse,$this->admission,['version'=>1,'discharge_notice'=>false,'reason'=>'Medical team withdrew notice']);
+    expect((bool)DB::table('nursing_stays')->value('discharge_notice'))->toBeFalse();
+});
+
+test('requests wait for approval then reach the existing admission order queue exactly once with no fake outpatient visit',function(){
+    $oldVisit=Consultation::create(['consultation_no'=>'OLD-OPD','patient_id'=>$this->patient->id,'doctor_id'=>$this->doctor->id,'consultation_date'=>now()->subDays(10),'visit_type'=>'first_visit','status'=>'completed','consultation_fee'=>0,'discount_amount'=>0,'registered_by'=>$this->admin->id]);
+    $old=ClinicalOrder::create(['consultation_id'=>$oldVisit->id,'patient_id'=>$this->patient->id,'doctor_id'=>$this->doctor->id,'kind'=>'procedure','selection_key'=>(string)$this->procedure,'details'=>['text'=>'Original outpatient procedure'],'submitted_by'=>$this->admin->id]);$original=$old->fresh()->getRawOriginal();
+    $input=nursingRequestInput($this);$request=$this->workspace->request($this->nurse,$this->admission,$input);
+    expect($this->workspace->request($this->nurse,$this->admission,$input)->id)->toBe($request->id)->and(ClinicalOrder::count())->toBe(1);
+    $item=$request->items()->sole();
+    expect(fn()=>$this->workspace->review($this->nurse,$this->admission,$item,['version'=>1,'decision'=>'approve']))->toThrow(HttpException::class);
+    $approved=$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']);
+    $this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']);
+    $order=$approved->order;
+    expect($order->inpatient_admission_id)->toBe($this->admission->id)->and($order->consultation_id)->toBeNull()->and($order->reference)->toStartWith('IPD-PRO-')->and(ClinicalOrder::count())->toBe(2)
+        ->and(Consultation::count())->toBe(1)->and(JournalEntry::count())->toBe(0)->and($old->fresh()->getRawOriginal())->toBe($original);
+    $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('IPD-PRO-')->assertDontSee('Original outpatient procedure');
+});
+
+test('invalid duplicate and unsupported service requests roll back the whole request batch',function(){
+    $input=nursingRequestInput($this);$input['items'][]=$input['items'][0];
+    expect(fn()=>$this->workspace->request($this->nurse,$this->admission,$input))->toThrow(HttpException::class);
+    expect(NursingServiceRequest::count())->toBe(0)->and(NursingServiceItem::count())->toBe(0);
+    DB::table('clinical_terms')->where('id',$this->procedure)->update(['is_active'=>false]);
+    expect(fn()=>$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this)))->toThrow(HttpException::class);
+    expect(NursingServiceRequest::count())->toBe(0);
+    $this->postJson(route('nursing.services.store',$this->admission),nursingRequestInput($this,['items'=>[['kind'=>'package','id'=>1]]]))->assertUnprocessable();
+});
+
+test('review checks ownership and cannot silently approve after the admission ends',function(){
+    $request=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this));$item=$request->items()->sole();
+    $this->admission->update(['status'=>'discharged','active_patient_id'=>null,'discharged_at'=>now()]);
+    expect(fn()=>$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']))->toThrow(HttpException::class);
+    expect(fn()=>$this->workspace->entry($this->nurse,$this->admission,nursingEntryInput()))->toThrow(HttpException::class);
+    expect(ClinicalOrder::count())->toBe(0);
+    $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('The chart is read only.')->assertDontSee('Save Record');
+});
+
+test('room grants are audited and regular users cannot grant themselves room access',function(){
+    $this->post(route('nursing.access.store'),['user_id'=>$this->nurse->id,'room_ids'=>[]])->assertForbidden();
+    $this->actingAs($this->admin)->get(route('nursing.access.index',['user_id'=>$this->nurse->id]))->assertOk()->assertSee('Save Room Access');
+    $this->post(route('nursing.access.store'),['user_id'=>$this->nurse->id,'room_ids'=>[]])->assertRedirect();
+    expect(app(NursingAccess::class)->rooms($this->nurse)->count())->toBe(0)->and(AccountingAuditLog::where('module','nursing')->where('action','room_access_changed')->count())->toBe(1);
+});
+
+test('bed transfer reuses the atomic assignment service and respects destination room access',function(){
+    $sub=Submenu::where('route_name','inpatient.current.index')->sole();Permission::create(['group_id'=>$this->nurse->group_id,'submenu_id'=>$sub->id,'can_view'=>true,'can_edit'=>true]);
+    $this->post(route('nursing.transfer',$this->admission),['request_key'=>(string)Str::uuid(),'room_id'=>$this->room->id,'bed_id'=>$this->emptyBed->id,'assigned_at'=>now()->toDateTimeString(),'transfer_reason'=>'Actual move requested'])->assertRedirect();
+    expect($this->admission->currentBedAssignment()->sole()->bed_id)->toBe($this->emptyBed->id)->and($this->bed->fresh()->status)->toBe('available')->and($this->emptyBed->fresh()->status)->toBe('occupied');
+});
+
+test('existing pathology and imaging masters feed their service queues and admission history',function(){
+    $group=\App\Models\PathologyGroup::create(['group_code'=>'N-LAB','group_name'=>'Existing Lab','department_id'=>$this->dept->id,'is_active'=>true]);
+    $sample=\App\Models\LabSample::create(['sample_code'=>'N-SAMPLE','sample_name'=>'Existing sample','is_active'=>true]);
+    $test=\App\Models\PathologyTest::create(['pathology_group_id'=>$group->id,'lab_sample_id'=>$sample->id,'test_name'=>'Actual lab master test','service_code'=>'N-LAB-1','standard_price'=>'8.00','is_active'=>true]);
+    $imagingGroup=\App\Models\DiagnosticGroup::create(['group_code'=>'N-IMG','group_name'=>'Existing Imaging','is_active'=>true]);
+    $imaging=\App\Models\DiagnosticTest::create(['diagnostic_group_id'=>$imagingGroup->id,'test_name'=>'Actual imaging master test','service_code'=>'N-IMG-1','standard_price'=>'12.00','is_active'=>true]);
+    $this->getJson(route('nursing.catalog',$this->admission).'?kind=laboratory&search=master')->assertOk()->assertJsonPath('0.id',$test->id);
+    $request=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this,['items'=>[['kind'=>'laboratory','id'=>$test->id],['kind'=>'radiology','id'=>$imaging->id]]]));
+    $this->seed(\Database\Seeders\ClinicalWorkspaceMenuSeeder::class);
+    foreach($request->items as $item){
+        $sent=$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']);
+        $sub=Submenu::where('route_name','clinical.orders.'.$item->kind)->sole();Permission::create(['group_id'=>$this->admin->group_id,'submenu_id'=>$sub->id,'can_view'=>true,'can_edit'=>true]);
+        $this->actingAs($this->admin)->getJson(route('clinical.orders.'.$item->kind),['X-Requested-With'=>'XMLHttpRequest'])->assertOk()->assertJsonPath('data.0.reference',$sent->order->reference);
+        $this->putJson(route('clinical.orders.'.$item->kind.'.update',$sent->order),['version'=>1,'status'=>'completed','result'=>'Actual recorded test result'])->assertOk();
+    }
+    expect(ClinicalOrder::where('inpatient_admission_id',$this->admission->id)->count())->toBe(2)->and(Consultation::count())->toBe(0)->and(JournalEntry::count())->toBe(0);
+    $summary=app(\App\Services\Reports\PatientHistoryAmounts::class)->forAdmission($this->admission,['amount'=>'10.00']);
+    expect($summary['pending_count'])->toBe(2)->and($summary['charged'])->toBe('0.00');
+});
+
+test('medications require assigned prescriber approval and open the existing pharmacy dispensing page without a consultation',function(){
+    $category=\App\Models\ItemCategory::create(['name'=>'Nursing Test Medicines','code'=>'N-MED','is_active'=>true]);
+    $medicine=\App\Models\Item::create(['item_code'=>'N-MED-1','name'=>'Existing master medicine','item_type'=>'medicine','unit'=>'Tablet','item_category_id'=>$category->id,'selling_price'=>'1.00','is_active'=>true,'is_stock_item'=>true]);
+    $store=Store::create(['store_code'=>'N-PH','name'=>'Existing Pharmacy','store_type'=>'pharmacy','is_active'=>true]);
+    $request=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this,['items'=>[['kind'=>'prescription','id'=>$medicine->id,'store_id'=>$store->id,'quantity'=>2,'days'=>1,'instructions'=>'Recorded prescriber instructions']]]));
+    $item=$request->items()->sole();
+    expect(fn()=>$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']))->toThrow(HttpException::class);
+    $prescriber=User::create(['employee_id'=>$this->doctor->employee_id,'group_id'=>$this->nurse->group_id,'username'=>'assigned-prescriber','password'=>'password','is_active'=>true]);
+    nursingGrant($prescriber,'requests',['can_approve'=>true]);
+    DB::table('nursing_room_access')->insert(['user_id'=>$prescriber->id,'room_id'=>$this->room->id,'granted_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+    $sent=$this->workspace->review($prescriber,$this->admission,$item,['version'=>1,'decision'=>'approve']);
+    expect($sent->order->consultation_id)->toBeNull()->and($sent->order->submitted_by)->toBe($prescriber->id)->and(DB::table('inventory_movements')->count())->toBe(0);
+    $this->seed(\Database\Seeders\PharmacyMenuSeeder::class);
+    $inventoryMenu=Menu::firstOrCreate(['name'=>'Procurement'],['is_active'=>true]);
+    $inventorySub=Submenu::create(['menu_id'=>$inventoryMenu->id,'name'=>'Inventory','route_name'=>'procurement.inventory.index','is_active'=>true]);
+    Permission::create(['group_id'=>$this->admin->group_id,'submenu_id'=>$inventorySub->id,'can_view'=>true]);
+    $this->actingAs($this->admin)->get(route('pharmacy.requests.index'))->assertOk()->assertSee($this->admission->admission_number);
+    $this->get(route('pharmacy.sales.create',['order_id'=>$sent->clinical_order_id,'store_id'=>$store->id]))->assertOk()->assertSee('Existing master medicine')->assertSee('Assigned Doctor')->assertSee('Doctor Prescription');
+    expect(Consultation::count())->toBe(0)->and(JournalEntry::count())->toBe(0);
+});
+
+test('doctor transfer validates dependent doctors preserves original service ownership and is idempotent',function(){
+    $employee=Employee::create(['employee_no'=>'NUR-DOC2','first_name'=>'New','last_name'=>'Doctor','sex'=>'female','phone'=>'0','employment_status'=>'active','department_id'=>$this->dept->id,'job_type_id'=>1,'job_function_id'=>1,'branch_id'=>1,'designation_id'=>1]);
+    $doctor=Doctor::create(['employee_id'=>$employee->id,'consultation_fee'=>0,'is_active'=>true]);
+    $input=['request_key'=>(string)Str::uuid(),'department_id'=>$this->dept->id,'attending_doctor_id'=>$doctor->id,'effective_at'=>now()->toDateTimeString(),'reason'=>'Clinical team handover'];
+    $this->workspace->transferDoctor($this->admin,$this->admission,$input);$this->workspace->transferDoctor($this->admin,$this->admission,$input);
+    expect($this->admission->fresh()->attending_doctor_id)->toBe($doctor->id)->and(DB::table('nursing_doctor_transfers')->count())->toBe(1);
+    expect(fn()=>$this->workspace->transferDoctor($this->admin,$this->admission,array_replace($input,['attending_doctor_id'=>$this->doctor->id])))->toThrow(HttpException::class);
+    $doctor->update(['is_active'=>false]);
+    expect(fn()=>$this->workspace->transferDoctor($this->admin,$this->admission,array_replace($input,['request_key'=>(string)Str::uuid()])))->toThrow(HttpException::class);
+});

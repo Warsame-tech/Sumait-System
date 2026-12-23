@@ -1,0 +1,89 @@
+# PROCUREMENT MODULE — SAVED DEVELOPMENT REFERENCE
+
+**Project:** Dr. Sumait Hospital ERP  
+**Technology:** Laravel 12, Blade, Tailwind CSS, MySQL  
+**Design:** Simple, professional, integrated hospital procurement  
+**Status:** Planning completed; implementation pending review of existing code.
+
+## 1. Procurement Workflow
+
+Purchase Request → Purchase Order → Goods Receipt → Supplier Invoice → Supplier Payment
+
+The first three stages belong to Procurement. Supplier invoicing and payment must integrate with the existing Accounting system.
+
+## 2. Proposed Database Tables
+
+| No. | Table | Purpose |
+|---|---|---|
+| 1 | `purchase_requests` | Purchase request header |
+| 2 | `purchase_request_items` | Requested products and quantities |
+| 3 | `purchase_orders` | Supplier purchase order header |
+| 4 | `purchase_order_items` | Ordered products, quantities and costs |
+| 5 | `goods_receipts` | Goods receipt header |
+| 6 | `goods_receipt_items` | Received products, batches and quantities |
+
+**Total: 6 proposed tables, with only 3 management screens.**
+
+## 3. Required Management Screens
+
+### A. Purchase Requests
+- Create, view and edit draft requests.
+- Add multiple requested items.
+- Submit and approve/reject.
+- Track request status.
+
+### B. Purchase Orders
+- Create orders with supplier details.
+- Add multiple items.
+- Record purchase quantity, unit cost, discounts and taxes.
+- Approve and track orders.
+- Support partial receipts.
+
+### C. Goods Receipts
+- Receive items against approved purchase orders.
+- Record received and accepted quantities.
+- Capture batch numbers and expiry dates.
+- Select the destination store.
+- Post accepted stock through the existing inventory system.
+- Support controlled reversals and returns.
+
+## 4. Accounting Requirements
+
+Reuse existing Chart of Accounts, journal entries, Accounts Payable, Cash/Bank accounts, and posting settings.
+
+Basic perpetual inventory posting:
+
+| Event | Debit | Credit |
+|---|---|---|
+| Goods Receipt | Inventory | GRNI |
+| Supplier Invoice | GRNI | Accounts Payable |
+| Supplier Payment | Accounts Payable | Cash/Bank |
+
+No duplicate journal entries or accounting tables.
+
+## 5. Important Development Rules
+
+- Reuse existing models and database tables wherever possible.
+- Preserve existing working functionality.
+- Keep purchase costs separate from selling prices.
+- Use the existing inventory stock-movement system.
+- No stock changes until goods are accepted and posted.
+- No hard deletion of posted transactions.
+- Maintain proper permissions, validation, auditability and financial controls.
+- Use the existing ERP layout and one Blade file per management module where practical.
+- Do not create migrations before inspecting existing tables.
+
+## 6. Information to Review Later
+
+For each of the three management modules, review the user's existing:
+
+- Database migrations and tables
+- Models and relationships
+- Controllers and routes
+- Blade views
+- Validation and permissions
+- Stock and accounting integration
+
+Then determine which fields, methods and features are missing before implementing changes.
+
+**This is the planning baseline, not a final instruction to create six new tables.** Existing database structures take priority, and the design must be reconciled with the actual project.

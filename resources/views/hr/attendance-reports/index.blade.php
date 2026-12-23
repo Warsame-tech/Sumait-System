@@ -1,0 +1,35 @@
+@extends('layouts.app')
+@section('title','Attendance Report')
+@section('content')
+<div class="attendance-report-page">
+    <h1 class="report-controls text-2xl font-bold mb-5">Attendance Report</h1>
+    <form method="GET" action="{{ route('hr.attendance-reports.index') }}" class="report-controls report-filter">
+        <input type="hidden" name="generate" value="1">
+        <div class="grid gap-4 md:grid-cols-4">
+            <label>Device<select name="device_id" required><option value="">Select device</option>@foreach($devices as $device)<option value="{{ $device->id }}" @selected(request('device_id',$devices->count()===1?$devices->first()->id:'')==$device->id)>{{ $device->name }}</option>@endforeach</select></label>
+            <label>From date<input type="date" name="from" value="{{ request('from',now('Africa/Mogadishu')->startOfMonth()->format('Y-m-d')) }}" required></label>
+            <label>To date<input type="date" name="to" value="{{ request('to',now('Africa/Mogadishu')->format('Y-m-d')) }}" required></label>
+            <div class="flex items-end gap-2"><button class="report-button">Generate Report</button>@if($result)<button type="button" class="report-button" onclick="window.print()">Print / PDF</button>@endif</div>
+        </div>
+        <label class="report-confirm"><input type="checkbox" name="data_complete" value="1" @checked(request('data_complete'))> Import complete</label>
+        @if($errors->any())<div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+    </form>
+    @if($result)
+    <article class="attendance-paper">
+        <header class="attendance-letterhead"><div class="attendance-brand erp-document-letterhead"><img data-hospital-logo src="{{ app(\App\Services\ThemeService::class)->logoUrl() }}" alt="Dr. Sumait Hospital" width="200" height="83"><div><strong>DR. SUMAIT HOSPITAL</strong><strong>ISBITAALKA DR. SUMAIT</strong></div></div><h3>Attendance Report</h3><div class="report-meta"><span>{{ $result['range']['from'] }} — {{ $result['range']['to'] }}</span><span>{{ $result['range']['timezone'] }}</span></div><div class="report-meta"><span>{{ $devices->firstWhere('id',request('device_id'))?->name }}</span><span>Employees: {{ number_format($result['summary']['employees']) }}</span></div></header>
+        @if($result['summary']['unmatched_events'])<p class="report-alert">Unmatched punches: {{ number_format($result['summary']['unmatched_events']) }}</p>@endif
+        <div class="attendance-table-scroll"><table class="attendance-report-table"><thead><tr><th scope="col">#</th><th scope="col">Employee No</th><th scope="col">Employee Name</th><th scope="col">HR Status</th><th scope="col">Expected</th><th scope="col">Present</th><th scope="col">Absent*</th><th scope="col">Pending</th><th scope="col">Excluded</th></tr></thead><tbody>
+        @forelse($result['employees'] as $row)<tr><td>{{ $loop->iteration }}</td>@foreach(['employee_no','name','hr_status','expected_days','present_days','absent_days','pending_days','excluded_days'] as $field)<td>{{ $row[$field] }}</td>@endforeach</tr>@empty<tr><td colspan="9">No attendance records for the selected employees.</td></tr>@endforelse
+        </tbody><tfoot><tr><th colspan="4" scope="row">Total</th>@foreach(['expected_days','present_days','absent_days','pending_days','excluded_days'] as $field)<td>{{ number_format($result['summary'][$field]) }}</td>@endforeach</tr></tfoot></table></div>
+        <footer class="report-foot"><span>* Provisional · Counts in days</span><span>Prepared by: __________________</span><span>Approved by: __________________</span></footer>
+    </article>
+    @endif
+</div>
+@endsection
+@push('styles')
+<style>
+.attendance-report-page{width:100%;min-width:0;color:#172b45;font-size:14px;padding-bottom:24px}.report-filter,.attendance-paper{background:white;border:1px solid #d7e0ea;border-radius:12px;padding:24px;margin-bottom:20px}.report-filter label{font-size:13px;font-weight:600}.report-filter select,.report-filter input[type=date]{display:block;width:100%;min-height:42px;padding:9px;border:1px solid #cbd5e1;border-radius:6px;margin-top:6px;background:white}.report-button{background:var(--theme-secondary);color:white;padding:11px 15px;border-radius:6px;white-space:nowrap;font-size:13px;font-weight:600}.report-confirm{display:flex;gap:8px;align-items:center;margin-top:16px}.attendance-letterhead{border-bottom:2px solid #172b45;padding-bottom:16px;margin-bottom:20px}.attendance-brand{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:16px}.attendance-brand img{display:block;width:200px;height:auto;object-fit:contain}.attendance-brand strong{display:block;text-align:right;font-size:17px;margin:5px 0}.attendance-letterhead h2{font-size:22px;font-weight:700;letter-spacing:1px}.attendance-letterhead h3{text-align:center;text-transform:uppercase;letter-spacing:1px;font-size:18px;font-weight:600;margin:5px 0 14px}.report-meta{display:flex;justify-content:space-between;gap:16px;font-size:13px;margin-top:7px}.attendance-table-scroll{overflow-x:auto}.attendance-report-table{width:100%!important;border-collapse:collapse;display:table!important;font-size:13px}.attendance-report-table th,.attendance-report-table td{padding:11px 10px;border:1px solid #d7e0ea;text-align:left;vertical-align:top}.attendance-report-table thead th{background:#edf2f7;font-weight:600}.attendance-report-table tbody tr:nth-child(even){background:#fafbfd}.attendance-report-table td:nth-child(n+5),.attendance-report-table thead th:nth-child(n+5),.attendance-report-table tfoot td{text-align:right;font-variant-numeric:tabular-nums}.attendance-report-table tfoot{font-weight:700;background:#edf2f7}.report-foot{display:flex;justify-content:space-between;gap:16px;margin-top:26px;font-size:11px}.report-alert{color:#9a3412;margin-bottom:12px}
+@media(max-width:640px){.attendance-brand{gap:12px}.attendance-brand img{width:140px}.attendance-brand strong{font-size:12px}.report-filter,.attendance-paper{padding:14px}.report-meta,.report-foot{flex-wrap:wrap}.attendance-report-table{min-width:800px}}
+@media print{@page{size:A4 landscape;margin:12mm}.report-controls{display:none!important}.attendance-report-page,.attendance-paper{padding:0!important;margin:0!important;width:100%!important;border:0!important;border-radius:0!important;box-shadow:none!important}.attendance-table-scroll{overflow:visible!important}.attendance-report-table{min-width:0!important;font-size:9pt}.attendance-report-table th,.attendance-report-table td{padding:6px!important}.attendance-report-table thead{display:table-header-group!important}.attendance-report-table tfoot{display:table-row-group!important}.attendance-report-table tr{break-inside:avoid}.attendance-letterhead{break-inside:avoid}.report-foot{break-inside:avoid}}
+</style>
+@endpush

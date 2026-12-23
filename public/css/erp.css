@@ -1,0 +1,611 @@
+
+/* =========================================================
+   DR. SUMAIT HOSPITAL ERP
+   GLOBAL DESIGN SYSTEM
+   ========================================================= */
+
+/* 1. THEME */
+
+:root {
+    --erp-primary: var(--theme-primary);
+    --erp-primary-hover: var(--theme-primary);
+    --erp-success: var(--theme-secondary);
+    --erp-success-hover: var(--theme-secondary);
+    --erp-danger: var(--theme-accent);
+    --erp-warning: var(--theme-accent);
+    --erp-info: var(--theme-primary);
+
+    --erp-bg: #F1F5F9;
+    --erp-surface: #FFFFFF;
+    --erp-border: var(--theme-border);
+
+    --erp-text: #1E293B;
+    --erp-muted: #64748B;
+
+    --erp-radius: 12px;
+    --erp-shadow: 0 4px 18px rgba(15, 23, 42, .06);
+}
+
+/* 2. GLOBAL */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    background: var(--erp-bg);
+    color: var(--erp-text);
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+button:not(:disabled) {
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+:focus-visible {
+    outline: 2px solid var(--erp-success);
+    outline-offset: 2px;
+}
+
+/* 3. SIDEBAR */
+
+.erp-sidebar {
+    background: var(--erp-primary);
+    color: white;
+    transition: width .3s ease, transform .3s ease;
+}
+
+.erp-sidebar::-webkit-scrollbar {
+    width: 5px;
+}
+
+.erp-sidebar::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, .25);
+    border-radius: 10px;
+}
+
+.erp-sidebar a,
+.erp-sidebar button {
+    text-decoration: none;
+}
+
+.erp-sidebar a:hover,
+.erp-sidebar button:hover {
+    transition: background-color .2s ease;
+}
+
+/* 4. PAGE CONTAINERS */
+
+.erp-page {
+    width: 100%;
+    max-width: 1600px;
+    margin-inline: auto;
+}
+
+.erp-page-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--erp-primary);
+}
+
+.erp-page-description {
+    font-size: 14px;
+    color: var(--erp-muted);
+}
+
+/* 5. CARDS */
+
+.erp-card {
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-border);
+    border-radius: var(--erp-radius);
+    box-shadow: var(--erp-shadow);
+}
+
+.erp-card-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--erp-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.erp-card-body {
+    padding: 20px;
+}
+
+/* 6. BUTTONS */
+
+.erp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    transition: background .2s, color .2s, border-color .2s;
+}
+
+.erp-btn-primary {
+    background: var(--erp-primary);
+    color: white;
+}
+
+.erp-btn-primary:hover {
+    background: var(--erp-primary-hover);
+}
+
+.erp-btn-success {
+    background: var(--erp-success);
+    color: white;
+}
+
+.erp-btn-success:hover {
+    background: var(--erp-success-hover);
+}
+
+.erp-btn-danger {
+    background: var(--erp-danger);
+    color: white;
+}
+
+.erp-btn-danger:hover {
+    background: var(--theme-accent);
+}
+
+.erp-btn-secondary {
+    background: white;
+    color: var(--erp-text);
+    border-color: var(--erp-border);
+}
+
+.erp-btn-secondary:hover {
+    background: #F8FAFC;
+}
+
+.erp-btn-sm {
+    padding: 7px 11px;
+    font-size: 12px;
+}
+
+.erp-action-btn {
+    width: 33px;
+    height: 33px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--erp-border);
+    border-radius: 7px;
+    background: white;
+    transition: background .2s;
+}
+
+.erp-action-view {
+    color: var(--erp-info);
+}
+
+.erp-action-view:hover {
+    background: color-mix(in srgb, var(--theme-primary) 10%, white);
+}
+
+.erp-action-edit {
+    color: var(--erp-success);
+}
+
+.erp-action-edit:hover {
+    background: color-mix(in srgb, var(--theme-secondary) 10%, white);
+}
+
+.erp-action-delete {
+    color: var(--erp-danger);
+}
+
+.erp-action-delete:hover {
+    background: color-mix(in srgb, var(--theme-accent) 10%, white);
+}
+
+/* 7. FORM CONTROLS */
+
+.erp-form-group {
+    margin-bottom: 16px;
+}
+
+.erp-label {
+    display: block;
+    margin-bottom: 7px;
+    color:var(--theme-primary-ink);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.erp-required {
+    color: var(--erp-danger);
+}
+
+.erp-input,
+.erp-select,
+.erp-textarea {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+    border: 1px solid var(--theme-border);
+    border-radius: 8px;
+    background: white;
+    color: var(--erp-text);
+    font-size: 14px;
+    transition: border-color .2s, box-shadow .2s;
+}
+
+.erp-input:focus,
+.erp-select:focus,
+.erp-textarea:focus {
+    outline: none;
+    border-color: var(--erp-success);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-secondary) 12%, transparent);
+}
+
+.erp-input::placeholder,
+.erp-textarea::placeholder {
+    color: #94A3B8;
+}
+
+.erp-input.is-invalid,
+.erp-select.is-invalid,
+.erp-textarea.is-invalid {
+    border-color: var(--erp-danger);
+}
+
+.erp-error {
+    display: block;
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--erp-danger);
+}
+
+.erp-textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+/* 8. TABLES */
+
+.erp-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--erp-border);
+    border-radius: 10px;
+    background: white;
+}
+
+.erp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.erp-table th {
+    padding: 13px 15px;
+    text-align: left;
+    background: #F8FAFC;
+    color:var(--theme-primary-ink);
+    font-weight: 700;
+    border-bottom: 1px solid var(--erp-border);
+    white-space: nowrap;
+}
+
+.erp-table td {
+    padding: 12px 15px;
+    border-bottom: 1px solid #F1F5F9;
+    vertical-align: middle;
+}
+
+.erp-table tbody tr:hover {
+    background: #F8FAFC;
+}
+
+.erp-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* 9. STATUS BADGES */
+
+.erp-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.erp-badge-success {
+    background: color-mix(in srgb, var(--theme-secondary) 10%, white);
+    color:var(--theme-secondary-ink);
+}
+
+.erp-badge-danger {
+    background: color-mix(in srgb, var(--theme-accent) 10%, white);
+    color:var(--theme-accent-ink);
+}
+
+.erp-badge-warning {
+    background: var(--theme-accent);
+    color:var(--theme-accent-ink);
+}
+
+.erp-badge-info {
+    background: color-mix(in srgb, var(--theme-primary) 10%, white);
+    color:var(--theme-primary-ink);
+}
+
+/* 10. MODALS */
+
+.erp-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, .65);
+}
+
+.erp-modal {
+    width: 100%;
+    max-width: 650px;
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 14px;
+    background: white;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
+}
+
+.erp-modal-lg {
+    max-width: 900px;
+}
+
+.erp-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 17px 22px;
+    border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-modal-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--erp-primary);
+}
+
+.erp-modal-body {
+    padding: 22px;
+}
+
+.erp-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 16px 22px;
+    border-top: 1px solid var(--erp-border);
+}
+
+/* 11. STANDARD TOOLBAR */
+
+.erp-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.erp-search {
+    width: 100%;
+    max-width: 300px;
+}
+
+/* 12. DASHBOARD CARDS */
+
+.erp-stat-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px;
+    border: 1px solid var(--erp-border);
+    border-radius: 12px;
+    background: white;
+    box-shadow: var(--erp-shadow);
+}
+
+.erp-stat-label {
+    font-size: 13px;
+    color: var(--erp-muted);
+}
+
+.erp-stat-value {
+    margin-top: 5px;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--erp-primary);
+}
+
+/* 13. SCROLLBAR */
+
+::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+}
+
+::-webkit-scrollbar-track {
+    background: #F1F5F9;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #CBD5E1;
+    border-radius: 10px;
+}
+
+/* 14. RESPONSIVE */
+
+@media (max-width: 768px) {
+    .erp-card-body {
+        padding: 15px;
+    }
+
+    .erp-modal-body {
+        padding: 16px;
+    }
+
+    .erp-page-title {
+        font-size: 20px;
+    }
+
+    .erp-toolbar {
+        align-items: stretch;
+    }
+
+    .erp-search {
+        max-width: none;
+    }
+
+    .erp-stat-value {
+        font-size: 23px;
+    }
+}
+
+/* 15. ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}
+
+/* =========================================================
+   16. RESPONSIVE CONTENT AND SIDEBAR LAYOUT
+   ========================================================= */
+
+/*
+ * Prevent ERP content from exceeding the width allocated
+ * by the shared application layout.
+ */
+
+.erp-page,
+.erp-card,
+.erp-card-body,
+.erp-table-wrapper {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/*
+ * Main content must respect its parent layout.
+ *
+ * This does not introduce an additional sidebar offset.
+ * The shared Blade layout is responsible for positioning.
+ */
+
+.erp-main,
+.erp-main-content,
+.erp-content {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/*
+ * Allow wide management cards without allowing tables
+ * to push the entire page underneath the sidebar.
+ */
+
+.erp-page {
+    width: 100%;
+}
+
+.erp-table-wrapper {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+/*
+ * Keep DataTables inside their available card width.
+ */
+
+.dataTables_wrapper {
+    width: 100%;
+    min-width: 0;
+}
+
+.dataTables_scroll {
+    max-width: 100%;
+}
+
+.dataTables_scrollBody {
+    max-width: 100%;
+}
+
+/*
+ * Responsive mobile layout.
+ */
+
+@media (max-width: 767px) {
+
+    .erp-page,
+    .erp-main,
+    .erp-main-content,
+    .erp-content {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .erp-card {
+        max-width: 100%;
+    }
+
+    .erp-card-body {
+        padding: 15px;
+    }
+}
+
+/* Original supplied hospital wordmark, without cropping or stretching. */
+:root { --hospital-logo-blue:var(--theme-primary); --hospital-logo-green:var(--theme-secondary); --hospital-logo-red:var(--theme-accent); }
+.hospital-brand-logo { display:block; width:100%; height:auto; object-fit:contain; background:#fff; border-radius:5px; padding:4px; }
+.hospital-sidebar-brand { width:195px; max-width:100%; }
+.hospital-sidebar-brand .hospital-brand-logo { width:145px; max-height:43px; }
+.hospital-sidebar-brand.is-collapsed { width:44px; }
+.hospital-sidebar-brand.is-collapsed .hospital-brand-logo { width:44px; padding:2px; }
+.hospital-login-logo { display:block; width:190px; max-width:100%; height:auto; object-fit:contain; background:#fff; padding:10px; border-radius:10px; }

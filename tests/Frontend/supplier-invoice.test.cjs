@@ -1,0 +1,12 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const blade=fs.readFileSync(path.join(__dirname,'../../resources/views/procurement/supplier-invoices/index.blade.php'),'utf8');
+const script=blade.match(/<script>\s*([\s\S]*?)<\/script>/)[1].replace(/'use strict';const base=[^\r\n]+/, "'use strict';const base='/invoices',permissions={},today='2026-11-03';");
+new vm.Script(script);
+const functions=['scaled','grossAmount'].map(name=>blade.split(/\r?\n/).find(line=>line.trim().startsWith('function '+name+'('))).join('\n');
+const context={};vm.createContext(context);vm.runInContext(functions,context);
+assert.equal(context.grossAmount('700.000','0.3400'),238);
+assert.equal(context.grossAmount('200.000','0.3400'),68);
+assert.equal(context.grossAmount('1.000','1.0050'),1.01);
+assert.equal(context.grossAmount('3.000','0.3350'),1.01);
+assert.equal(context.grossAmount('0.000','3.1400'),0);
+console.log('PASS: invoice line gross totals use quantity/cost precision and half-up cents, including partial and zero quantities.');

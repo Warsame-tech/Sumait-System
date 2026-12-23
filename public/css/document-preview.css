@@ -1,0 +1,63 @@
+/* Spacious document views with page padding; A4 geometry belongs to print.css. */
+@media screen {
+    .accounting-report .report-paper,
+    #poDocument.po-paper,
+    #receiptDocument.grn-paper,
+    #transferNote.tr-paper,
+    #rfqReport.rfq-report,
+    #supplierInvoiceDocument.si-paper,
+    .report-preview {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        margin: 0 auto 24px 0;
+        padding: 12mm;
+        background: white;
+        border: 1px solid var(--theme-border);
+        border-radius: 2px;
+        box-shadow: 0 2px 8px color-mix(in srgb, var(--theme-primary) 7%, transparent);
+    }
+
+    /* Page margins belong to the sheet, not separate full-width sections. */
+    .accounting-report .report-paper > .report-heading,
+    .accounting-report .report-paper > div:not(.erp-document-letterhead),
+    .accounting-report .report-scroll {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    .accounting-report .report-table {
+        min-width: 0;
+        font-size: 11px;
+    }
+
+    .accounting-report .report-table th,
+    .accounting-report .report-table td {
+        padding: 10px 7px;
+    }
+
+    .erp-document-letterhead { text-align: left !important; }
+    .erp-document-letterhead > img,
+    #poDocument .po-letterhead img,
+    #receiptDocument .grn-letterhead img {
+        display: block;
+        margin-left: 0 !important;
+        margin-right: auto !important;
+    }
+}
+
+@media screen and (max-width: 767px) {
+    .accounting-report .report-paper,
+    #poDocument.po-paper,
+    #receiptDocument.grn-paper,
+    #transferNote.tr-paper,
+    #rfqReport.rfq-report,
+    #supplierInvoiceDocument.si-paper,
+    .report-preview {
+        width: 100%;
+        min-height: 0;
+        padding: 20px;
+    }
+}

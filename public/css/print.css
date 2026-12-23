@@ -1,0 +1,93 @@
+/* Shared document page geometry. Screen layouts are intentionally unaffected. */
+@page {
+    size: A4 portrait;
+    margin: 12mm;
+}
+
+html, body {
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+/* Do not override display: clone-based printouts hide the shell themselves. */
+#erpAppShell, #erpAppContent, #erpAppContent > main {
+    position: static !important;
+    float: none !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+}
+
+#erpAppShell > aside, #erpAppContent > header, #erpAppContent > footer,
+#erpAppShell > [aria-hidden="true"], .report-controls {
+    display: none !important;
+}
+
+/* All supported document roots start at the left printable margin. */
+#poPrintRoot, #grnPrintRoot, #rfqPrintRoot, #radiologyPrintRoot,
+body > .tr-print-root, body > .sm-print-root, body > .si-print-root,
+.accounting-report, .accounting-report .report-paper {
+    position: static !important;
+    float: none !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.accounting-report .report-scroll,
+.accounting-report .report-paper > div,
+#poPrintRoot .po-paper, #grnPrintRoot .grn-paper,
+#radiologyPrintRoot .report-preview, .tr-print-root .tr-paper,
+.sm-print-root .sm-print-paper, .si-print-root .si-paper {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+}
+
+/* Left-anchored letterhead; amounts retain their numeric right alignment. */
+.erp-document-letterhead { text-align: left !important; }
+.erp-document-letterhead > img {
+    display: block !important;
+    margin-left: 0 !important;
+    margin-right: auto !important;
+}
+
+.report-table, .po-document-items, .grn-document-items,
+.tr-note-lines, .sm-print-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border-collapse: collapse;
+}
+
+thead { display: table-header-group; }
+tr { break-inside: avoid; }

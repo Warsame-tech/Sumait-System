@@ -1,0 +1,7 @@
+{
+  "select2.min.js": "https://cdn.jsdelivr.net/npm/select2@4.0.13/dist/js/select2.full.min.js",
+  "jquery-LICENSE.txt": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/LICENSE.txt",
+  "jquery.min.js": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js",
+  "select2.min.css": "https://cdn.jsdelivr.net/npm/select2@4.0.13/dist/css/select2.min.css",
+  "select2-LICENSE.md": "https://cdn.jsdelivr.net/npm/select2@4.0.13/LICENSE.md"
+}
