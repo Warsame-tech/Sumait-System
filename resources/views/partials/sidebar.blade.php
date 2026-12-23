@@ -112,21 +112,21 @@
     ======================================================= --}}
 
     <div
-        class="flex h-16 shrink-0 items-center
-               justify-between border-b
-               border-white/10 px-4"
+        class="flex min-h-16 shrink-0 items-center
+               justify-between gap-2 border-b
+               border-white/10 px-4 py-3"
     >
 
         <a
             href="{{ $dashboardUrl }}"
-            class="flex min-w-0 items-center gap-3"
+            class="flex min-w-0 flex-1 items-center justify-center"
             title="Dr. Sumait Hospital ERP"
             @click="mobileSidebar = false"
         >
 
             <div class="hospital-sidebar-brand" :class="(sidebarCollapsed && !mobileSidebar) ? 'is-collapsed' : ''">
                 <img data-hospital-logo src="{{ app(\App\Services\ThemeService::class)->logoUrl() }}" alt="Dr. Sumait Hospital — SIMAD University" class="hospital-brand-logo">
-                <p x-show="!sidebarCollapsed || mobileSidebar" x-cloak class="mt-1 text-xs text-white">ERP Management System</p>
+                <p x-show="!sidebarCollapsed || mobileSidebar" x-cloak class="mt-2 text-center text-xs font-medium tracking-wide text-white">ERP Management System</p>
             </div>
         </a>
 
@@ -185,8 +185,8 @@
                     aria-current="page"
                 @endif
                 class="group flex min-h-11 items-center gap-3
-                       rounded-xl px-3 py-3 text-sm
-                       font-semibold transition"
+                       rounded-xl px-3 py-3 text-base
+                       font-normal transition"
 
                 :class="{
                     'justify-center': sidebarCollapsed && !mobileSidebar
