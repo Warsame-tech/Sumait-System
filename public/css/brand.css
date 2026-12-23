@@ -954,19 +954,22 @@ button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-second
  background-color:var(--theme-button) !important; color:var(--theme-button-text) !important;
 }
 button[class*="-primary"] :where(span,i) { color:inherit !important; }
-/* Brand-coloured bars (dialog headers, banners) always use white text. */
-:is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) { color:#fff !important; }
-:is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:#fff !important; }
+/* Brand-coloured bars (dialog headers, banners): text colour comes from ThemeService::brandText (white unless unreadable). */
+[class~="bg-[var(--theme-primary)]"], [class~="bg-[var(--theme-primary)]"] :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:var(--theme-primary-text) !important; }
+[class~="bg-[var(--theme-secondary)]"], [class~="bg-[var(--theme-secondary)]"] :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:var(--theme-secondary-text) !important; }
+[class~="bg-[var(--theme-accent)]"], [class~="bg-[var(--theme-accent)]"] :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:var(--theme-accent-text) !important; }
 /* White boxes placed inside a bar keep dark text. */
 :is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) [class~="bg-white"],
 :is([class~="bg-[var(--theme-primary)]"],[class~="bg-[var(--theme-secondary)]"],[class~="bg-[var(--theme-accent)]"]) [class~="bg-white"] :where(h1,h2,h3,h4,h5,h6,p,span,i,svg,small,strong,label) { color:#1E293B !important; }
-/* Filled action buttons always use bold white text. */
+/* Filled action buttons use bold text in the button's brand text colour (white on the default theme). */
 button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-secondary)]"],button[class*="-primary"],
 a[class~="bg-[var(--theme-primary)]"],a[class~="bg-[var(--theme-secondary)]"],a[class*="-primary"],
-.erp-btn-primary,.erp-btn-success,.swal2-confirm { color:#fff !important; font-weight:700 !important; }
+.erp-btn-primary,.erp-btn-success,.swal2-confirm { color:var(--theme-button-text) !important; font-weight:700 !important; }
 :is(button[class*="bg-[var(--theme-primary)]"],button[class*="bg-[var(--theme-secondary)]"],button[class*="-primary"],
 a[class~="bg-[var(--theme-primary)]"],a[class~="bg-[var(--theme-secondary)]"],a[class*="-primary"],
-.erp-btn-primary,.erp-btn-success) :where(span,i,svg) { color:#fff !important; font-weight:inherit !important; }
+.erp-btn-primary,.erp-btn-success) :where(span,i,svg) { color:var(--theme-button-text) !important; font-weight:inherit !important; }
+/* Current page number in table pagination is bold, like the other filled buttons. */
+.dataTables_wrapper .dataTables_paginate .paginate_button.current { font-weight:700 !important; }
 /* Every document image uses the same safe width, including legacy inline letterheads. */
 img[data-hospital-logo]:not(.hospital-brand-logo):not(.hospital-header-logo):not(.hospital-login-logo) { width:var(--theme-logo-width) !important; max-width:100%; max-height:100px; height:auto !important; object-fit:contain; }
 .appearance-preview-link { color:var(--theme-preview-link,var(--theme-link-ink)); }

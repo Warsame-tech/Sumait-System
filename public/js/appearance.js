@@ -12,13 +12,14 @@
         const lum = c => c.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
         const contrast = (a,b) => (Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
         const fg = c => contrast(c,'#ffffff')>=contrast(c,'#000000')?'#ffffff':'#000000';
+        const brandFg = c => contrast(c,'#ffffff')>=3?'#ffffff':'#000000';
         const ink = (c,bg='#FFFFFF') => fg(bg);
         const field = key => form.elements.namedItem(key);
         const values = () => Object.fromEntries(Object.keys(config.defaults).map(k=>[k,field(k).value]));
         const set = (key,value) => root.style.setProperty('--theme-'+key.replaceAll('_','-'),value);
         const apply = colors => {
             Object.entries(colors).forEach(([k,v])=>set(k,v));
-            ['primary','secondary','accent','button','sidebar_active'].forEach(k=>set(k+'_text',fg(colors[k])));
+            ['primary','secondary','accent','button','sidebar_active'].forEach(k=>set(k+'_text',brandFg(colors[k])));
             ['primary','secondary','accent'].forEach(k=>set(k+'_ink',ink(colors[k])));
             set('header_bg_text',colors.header_text);set('page_bg_text',colors.page_text);set('link_ink',ink(colors.link));set('preview_link',ink(colors.link,colors.page_bg));
             set('content_text',fg(colors.page_bg));

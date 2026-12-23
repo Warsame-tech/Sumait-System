@@ -577,7 +577,7 @@
             background: var(--theme-primary);
             color: var(--theme-primary-text) !important;
             font-size: 11px;
-            font-weight: 600;
+            font-weight: 700;
             line-height: 1.25;
             white-space: nowrap;
             transition: background .15s ease;

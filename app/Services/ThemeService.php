@@ -53,6 +53,8 @@ class ThemeService
     }
     public static function contrast(string $a,string $b): float { $x=self::luminance($a);$y=self::luminance($b);return (max($x,$y)+.05)/(min($x,$y)+.05); }
     public static function foreground(string $bg): string { return self::contrast($bg,'#FFFFFF')>=self::contrast($bg,'#000000')?'#FFFFFF':'#000000'; }
+    // Text on brand-coloured buttons and bars: white unless it falls below 3:1 (WCAG minimum for bold text and controls).
+    public static function brandText(string $bg): string { return self::contrast($bg,'#FFFFFF')>=3?'#FFFFFF':'#000000'; }
     public static function ink(string $color, string $background='#FFFFFF'): string
     {
         // Content uses neutral black or white; brand colors remain on surfaces and borders.
@@ -62,7 +64,7 @@ class ThemeService
     {
         $c=$this->normalize($colors);$vars=[];
         foreach($c as $key=>$value) $vars['--theme-'.str_replace('_','-',$key)]=$value;
-        foreach(['primary','secondary','accent','button','sidebar_active'] as $key) $vars['--theme-'.str_replace('_','-',$key).'-text']=self::foreground($c[$key]);
+        foreach(['primary','secondary','accent','button','sidebar_active'] as $key) $vars['--theme-'.str_replace('_','-',$key).'-text']=self::brandText($c[$key]);
         foreach(['primary','secondary','accent'] as $key) $vars['--theme-'.$key.'-ink']=self::ink($c[$key]);
         $vars['--theme-header-bg-text']=$c['header_text'];$vars['--theme-page-bg-text']=$c['page_text'];
         $vars['--theme-link-ink']=self::ink($c['link']);

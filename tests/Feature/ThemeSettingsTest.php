@@ -50,6 +50,12 @@ it('permits a readable dark page background and derives readable brand text', fu
         expect(ThemeService::contrast('#FFFFFF',ThemeService::ink($color)))->toBeGreaterThanOrEqual(4.5);
     }
 });
+it('uses white brand text whenever it reaches 3:1 and black on light brand colours', function () {
+    foreach(['#20A34A','#4691CE','#EC3137','#000000'] as $color) expect(ThemeService::brandText($color))->toBe('#FFFFFF');
+    foreach(['#FFFFFF','#FACC15','#A7F3D0'] as $color) expect(ThemeService::brandText($color))->toBe('#000000');
+    foreach(['#FFFFFF','#000000','#4691CE','#20A34A','#EC3137','#FACC15'] as $color)
+        expect(ThemeService::contrast($color,ThemeService::brandText($color)))->toBeGreaterThanOrEqual(3);
+});
 it('falls back safely for malformed data or missing custom files', function () {
     DB::table('system_settings')->insert(['key'=>'theme','value'=>'broken']);
     expect(app(ThemeService::class)->colors())->toBe(ThemeService::DEFAULTS);
