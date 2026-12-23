@@ -930,8 +930,6 @@ body { color:var(--theme-page-text) !important; }
 .erp-themed-header { color:var(--theme-header-text); }
 .erp-sidebar-active { background:var(--theme-sidebar-active) !important; color:var(--theme-sidebar-active-text) !important; }
 .erp-themed-sidebar .erp-sidebar-active :where(p,span,i) { color:inherit !important; }
-/* Sidebar navigation labels are bold. */
-.erp-themed-sidebar nav :where(a,button) { font-weight:700 !important; }
 .erp-btn-primary,.erp-btn-success,.appearance-preview-button { background:var(--theme-button); color:var(--theme-button-text); }
 .erp-btn-primary:hover,.erp-btn-success:hover { background:var(--theme-button); filter:brightness(.95); }
 .erp-btn-outline,.erp-btn-secondary { border:1px solid var(--theme-border); }
@@ -939,8 +937,8 @@ main a:not([class*="bg-"]):not([class*="btn"]):not([class*="primary"]):not([clas
 [class~="border-slate-200"],[class~="border-slate-300"],.erp-card,input,select,textarea { border-color:var(--theme-border); }
 main [class~="bg-white"],.erp-theme-dialog { color:#1E293B; background:#fff; }
 /* Sidebar wordmark fills the brand area so it stays legible. */
-.hospital-sidebar-brand .hospital-brand-logo { width:100%; max-height:100px; }
-.hospital-sidebar-brand.is-collapsed .hospital-brand-logo { width:44px; padding:2px; border-radius:5px; }
+.hospital-sidebar-brand .hospital-brand-logo { width:100%; max-height:100px; background:transparent; padding:0; box-shadow:none; }
+.hospital-sidebar-brand.is-collapsed .hospital-brand-logo { width:44px; }
 .hospital-login-logo { width:var(--theme-logo-width); }
 .hospital-header-logo { width:min(var(--theme-logo-width),100px); height:42px; object-fit:contain; background:#fff; border-radius:5px; padding:3px; }
 .erp-document-letterhead img[data-hospital-logo], .po-letterhead img[data-hospital-logo], .grn-letterhead img[data-hospital-logo], .tr-letterhead img[data-hospital-logo], .si-letterhead img[data-hospital-logo], .sm-letterhead img[data-hospital-logo], .rfq-report img[data-hospital-logo] { width:var(--theme-logo-width) !important; max-width:100%; height:auto !important; object-fit:contain; }

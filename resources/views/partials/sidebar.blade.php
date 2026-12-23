@@ -126,7 +126,7 @@
         >
 
             <div class="hospital-sidebar-brand" :class="(sidebarCollapsed && !mobileSidebar) ? 'is-collapsed' : ''">
-                <img data-hospital-logo src="{{ app(\App\Services\ThemeService::class)->logoUrl() }}" alt="Dr. Sumait Hospital — SIMAD University" class="hospital-brand-logo">
+                <img data-hospital-logo src="{{ app(\App\Services\ThemeService::class)->sidebarLogoUrl() }}" alt="Dr. Sumait Hospital — SIMAD University" class="hospital-brand-logo">
                 <p x-show="!sidebarCollapsed || mobileSidebar" x-cloak class="mt-2 text-center text-xs font-medium tracking-wide text-white">ERP Management System</p>
             </div>
         </a>

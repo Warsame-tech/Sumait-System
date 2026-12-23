@@ -46,6 +46,11 @@ class ThemeService
         $path=$this->branding()['logo_path'];
         return $path ? route('branding.logo',['version'=>pathinfo($path,PATHINFO_FILENAME)]) : asset('images/sumait-logo.png');
     }
+    // Sidebar shows the logo on the sidebar colour: the official logo uses its transparent-background copy.
+    public function sidebarLogoUrl(): string
+    {
+        return $this->branding()['logo_path'] ? $this->logoUrl() : asset('images/sumait-logo-transparent.png');
+    }
     public static function luminance(string $color): float
     {
         $rgb=array_map(function($v){$c=hexdec($v)/255;return $c<=.04045?$c/12.92:(($c+.055)/1.055)**2.4;},str_split(substr($color,1),2));

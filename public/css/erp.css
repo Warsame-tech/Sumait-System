@@ -605,7 +605,7 @@ button:disabled {
 :root { --hospital-logo-blue:var(--theme-primary); --hospital-logo-green:var(--theme-secondary); --hospital-logo-red:var(--theme-accent); }
 .hospital-brand-logo { display:block; width:100%; height:auto; object-fit:contain; background:#fff; border-radius:5px; padding:4px; }
 .hospital-sidebar-brand { width:100%; max-width:240px; }
-.hospital-sidebar-brand .hospital-brand-logo { width:100%; max-height:100px; padding:6px 10px; border-radius:8px; box-shadow:0 2px 6px rgba(15,23,42,.18); }
+.hospital-sidebar-brand .hospital-brand-logo { width:100%; max-height:100px; padding:0; background:transparent; border-radius:0; box-shadow:none; }
 .hospital-sidebar-brand.is-collapsed { width:44px; }
-.hospital-sidebar-brand.is-collapsed .hospital-brand-logo { width:44px; padding:2px; }
+.hospital-sidebar-brand.is-collapsed .hospital-brand-logo { width:44px; }
 .hospital-login-logo { display:block; width:190px; max-width:100%; height:auto; object-fit:contain; background:#fff; padding:10px; border-radius:10px; }
