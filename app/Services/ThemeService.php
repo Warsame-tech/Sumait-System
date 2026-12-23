@@ -9,7 +9,7 @@ class ThemeService
     private array $settings = [];
     public const DEFAULTS = [
         'primary'=>'#20A34A', 'secondary'=>'#4691CE', 'accent'=>'#EC3137',
-        'sidebar_bg'=>'#4691CE', 'sidebar_text'=>'#FFFFFF', 'sidebar_active'=>'#4691CE',
+        'sidebar_bg'=>'#FFFFFF', 'sidebar_text'=>'#4691CE', 'sidebar_active'=>'#4691CE',
         'header_bg'=>'#FFFFFF', 'header_text'=>'#1E293B',
         'page_bg'=>'#F1F5F9', 'page_text'=>'#1E293B',
         'button'=>'#20A34A', 'link'=>'#4691CE', 'border'=>'#CBD5E1',

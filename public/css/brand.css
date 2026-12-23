@@ -890,7 +890,7 @@ button, input, select, textarea { accent-color:var(--theme-secondary); }
 /* One shared palette. Neutral surfaces remain independent of brand accents. */
 :root {
  --theme-primary:#20A34A; --theme-secondary:#4691CE; --theme-accent:#ec3137;
- --theme-sidebar-bg:#4691CE; --theme-sidebar-text:#FFFFFF;
+ --theme-sidebar-bg:#FFFFFF; --theme-sidebar-text:#4691CE;
  --theme-header-bg:#FFFFFF; --theme-page-bg:#F1F5F9;
  --theme-primary-text:#FFFFFF; --theme-secondary-text:#FFFFFF; --theme-accent-text:#FFFFFF;
  --theme-header-bg-text:#000000; --theme-page-bg-text:#000000;
@@ -930,6 +930,8 @@ body { color:var(--theme-page-text) !important; }
 .erp-themed-header { color:var(--theme-header-text); }
 .erp-sidebar-active { background:var(--theme-sidebar-active) !important; color:var(--theme-sidebar-active-text) !important; }
 .erp-themed-sidebar .erp-sidebar-active :where(p,span,i) { color:inherit !important; }
+/* Sidebar navigation labels are bold. */
+.erp-themed-sidebar nav :where(a,button) { font-weight:700 !important; }
 .erp-btn-primary,.erp-btn-success,.appearance-preview-button { background:var(--theme-button); color:var(--theme-button-text); }
 .erp-btn-primary:hover,.erp-btn-success:hover { background:var(--theme-button); filter:brightness(.95); }
 .erp-btn-outline,.erp-btn-secondary { border:1px solid var(--theme-border); }

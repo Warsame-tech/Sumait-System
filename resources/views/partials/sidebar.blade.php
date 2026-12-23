@@ -76,6 +76,7 @@
 <aside
     class="fixed inset-y-0 left-0 z-50 flex
            w-72 flex-col erp-themed-sidebar
+           border-r border-current/10
            shadow-xl transition-all duration-300
            ease-in-out lg:z-40"
 
@@ -114,7 +115,7 @@
     <div
         class="flex min-h-16 shrink-0 items-center
                justify-between gap-2 border-b
-               border-white/10 px-4 py-3"
+               border-current/10 px-4 py-3"
     >
 
         <a
@@ -138,7 +139,7 @@
             class="flex h-9 w-9 items-center
                    justify-center rounded-lg
                    text-slate-300 transition
-                   hover:bg-white/10 hover:text-white
+                   hover:bg-current/10 hover:text-white
                    lg:hidden"
             aria-label="Close sidebar"
         >
@@ -194,7 +195,7 @@
 
                 @class([
                     'erp-sidebar-active shadow-sm' => $isDashboardActive,
-                    'text-slate-200 hover:bg-white/10 hover:text-white'
+                    'text-slate-200 hover:bg-current/10 hover:text-white'
                         => !$isDashboardActive,
                 ])
             >
@@ -281,10 +282,10 @@
                             'justify-center':
                                 sidebarCollapsed && !mobileSidebar,
 
-                            'bg-white/10 text-white':
+                            'bg-current/10':
                                 isMenuOpen({{ (int) $menu->id }}),
 
-                            'text-slate-200 hover:bg-white/10 hover:text-white':
+                            'text-slate-200 hover:bg-current/10 hover:text-white':
                                 !isMenuOpen({{ (int) $menu->id }})
                         }"
                     >
@@ -343,7 +344,7 @@
 
                         <div
                             class="ml-5 space-y-1
-                                   border-l border-white/15
+                                   border-l border-current/20
                                    py-1 pl-4"
                         >
 
@@ -369,7 +370,7 @@
                                         'erp-sidebar-active font-semibold'
                                             => $submenuIsActive,
 
-                                        'text-slate-300 hover:bg-white/10 hover:text-white'
+                                        'text-slate-300 hover:bg-current/10 hover:text-white'
                                             => !$submenuIsActive,
                                     ])
                                 >
@@ -420,14 +421,14 @@
                 x-show="!sidebarCollapsed || mobileSidebar"
                 x-cloak
                 class="mt-6 rounded-xl
-                       border border-white/10
-                       bg-white/5 p-4 text-center"
+                       border border-current/10
+                       bg-current/5 p-4 text-center"
             >
 
                 <div
                     class="mx-auto mb-3 flex h-10 w-10
                            items-center justify-center
-                           rounded-lg bg-white/10
+                           rounded-lg bg-current/10
                            text-slate-300"
                 >
                     <i data-lucide="folder-lock"
