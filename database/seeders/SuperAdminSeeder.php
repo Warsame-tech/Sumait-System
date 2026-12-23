@@ -17,7 +17,7 @@ class SuperAdminSeeder extends Seeder
 
         if (!$password || strlen($password) < 12) {
             throw new RuntimeException(
-                'Admin@2026@#'
+                'Set ERP_ADMIN_PASSWORD in .env (at least 12 characters) before running SuperAdminSeeder.'
             );
         }
 
