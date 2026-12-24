@@ -3,6 +3,26 @@
 
 <head>
     <meta charset="UTF-8">
+    <script>
+        // Start in the saved sidebar state with transitions off; re-enable them once the page has loaded.
+        (function () {
+            var root = document.documentElement;
+            root.classList.add('erp-preload');
+            try {
+                if (localStorage.getItem('erp.sidebar.pinned') !== 'true'
+                    && localStorage.getItem('erp.sidebar.collapsed') === 'true') {
+                    root.classList.add('erp-start-collapsed');
+                }
+            } catch (error) { /* Storage may be disabled. */ }
+            window.addEventListener('load', function () {
+                requestAnimationFrame(function () {
+                    requestAnimationFrame(function () {
+                        root.classList.remove('erp-preload', 'erp-start-collapsed');
+                    });
+                });
+            });
+        })();
+    </script>
     <meta name="app-timezone" content="{{ config('app.timezone') }}">
     <script src="{{ asset('js/hospital-time.js').'?v='.filemtime(public_path('js/hospital-time.js')) }}"></script>
 
@@ -41,6 +61,20 @@
     <style>
         [x-cloak] {
             display: none !important;
+        }
+
+        /* Page load: show the sidebar and content in their final place with no slide-in animation. */
+        .erp-preload *, .erp-preload *::before, .erp-preload *::after {
+            transition: none !important;
+            animation: none !important;
+        }
+        @media (min-width: 1024px) {
+            .erp-preload #erpAppContent { margin-left: 18rem; }
+            .erp-preload.erp-start-collapsed #erpAppContent { margin-left: 5rem; }
+            .erp-preload.erp-start-collapsed aside.erp-themed-sidebar { width: 5rem; }
+        }
+        @media (max-width: 1023px) {
+            .erp-preload aside.erp-themed-sidebar { transform: translateX(-100%); }
         }
 
         html,
