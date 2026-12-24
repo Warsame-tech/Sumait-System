@@ -932,6 +932,8 @@ body { color:var(--theme-page-text) !important; }
 .erp-themed-sidebar .erp-sidebar-active :where(p,span,i,svg) { color:inherit !important; }
 /* Sidebar labels are semibold; hover uses a lighter shade of the active highlight (light green by default). */
 .erp-themed-sidebar nav :where(a,button) { font-weight:600 !important; }
+/* Closed parent menu of the current page: light highlight so you can see where you are. */
+.erp-themed-sidebar nav .erp-sidebar-current { background-color:color-mix(in srgb, var(--theme-sidebar-active) 65%, var(--theme-sidebar-bg)) !important; }
 .erp-themed-sidebar nav :where(a,button):not(.erp-sidebar-active):hover { background-color:color-mix(in srgb, var(--theme-sidebar-active) 65%, var(--theme-sidebar-bg)) !important; }
 .erp-btn-primary,.erp-btn-success,.appearance-preview-button { background:var(--theme-button); color:var(--theme-button-text); }
 .erp-btn-primary:hover,.erp-btn-success:hover { background:var(--theme-button); filter:brightness(.95); }

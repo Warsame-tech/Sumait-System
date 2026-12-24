@@ -88,7 +88,8 @@
     }"
 
     x-data="{
-        openMenu: @js($currentActiveMenuId),
+        {{-- Menus start closed on every page load; the current page's menu is highlighted instead. --}}
+        openMenu: null,
         alwaysOpenMenus: @js($navigationMenus->where('is_auto_open', true)->pluck('id')->values()),
 
         isMenuOpen(menuId) {
@@ -284,6 +285,9 @@
 
                             'bg-current/10':
                                 isMenuOpen({{ (int) $menu->id }}),
+
+                            'erp-sidebar-current':
+                                @js($isCurrentMenu) && !isMenuOpen({{ (int) $menu->id }}),
 
                             'text-slate-200 hover:bg-current/10 hover:text-white':
                                 !isMenuOpen({{ (int) $menu->id }})
