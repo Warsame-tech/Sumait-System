@@ -387,18 +387,6 @@
                                         {{ $submenu->name }}
                                     </span>
 
-
-                                    {{-- Active Indicator --}}
-                                    @if($submenuIsActive)
-
-                                        <i
-                                            data-lucide="check"
-                                            class="ml-auto h-4 w-4
-                                                   shrink-0 text-white"
-                                        ></i>
-
-                                    @endif
-
                                 </a>
 
                             @endforeach
