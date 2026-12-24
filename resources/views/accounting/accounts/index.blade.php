@@ -314,8 +314,9 @@
             border-color:var(--theme-secondary);
             box-shadow:0 0 0 3px color-mix(in srgb, var(--theme-secondary) 12%, transparent);
         }
+        /* Browsers treat every <select> as :read-only, so target real read-only fields only. */
         .coa-input:disabled,
-        .coa-input:read-only {
+        .coa-input[readonly] {
             background:#f1f5f9;
             color:var(--theme-primary-ink);
             cursor:not-allowed;
