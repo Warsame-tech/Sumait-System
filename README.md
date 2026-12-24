@@ -52,6 +52,7 @@ No Node/npm build is needed: the application pages don't use Vite.
    php artisan db:seed --class=AccountTypeSeeder --force
    ```
    Skip `DatabaseSeeder`, which only creates a test user. Skip `SuperAdminSeeder` too when you imported `erp_hospital.sql`, which already contains the `admin` user.
+   Optional, for learning and testing only: `ClinicalSampleDataSeeder` adds sample symptoms, examinations, ICD-10 diagnoses, laboratory tests and imaging tests. Its prices are samples, so review them before real use.
 7. **Link storage and start the server:**
    ```
    php artisan storage:link
