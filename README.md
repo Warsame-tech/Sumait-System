@@ -45,7 +45,7 @@ No Node/npm build is needed: the application pages don't use Vite.
    ClinicalMastersMenuSeeder, PathologyMasterMenuSeeder, ClinicalWorkspaceMenuSeeder,
    DoctorVisitsMenuSeeder, PatientOutstandingMenuSeeder, PharmacyMenuSeeder,
    BiometricDeviceMenuSeeder, HospitalBiometricDeviceSeeder, AttendanceReportMenuSeeder,
-   InpatientMenuSeeder, InpatientDepositAccountingSeeder, NursingMenuSeeder
+   InpatientMenuSeeder, InpatientDepositAccountingSeeder, NursingMenuSeeder, MenuOrderSeeder (last: sets the sidebar order)
    ```
    Run each one with:
    ```
