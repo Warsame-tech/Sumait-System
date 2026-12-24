@@ -36,7 +36,7 @@ No Node/npm build is needed: the application pages don't use Vite.
 6. **Run the module seeders in this order.** They add menus, permissions, the chart of accounts and accounting mappings. Each one is safe to run again.
    ```
    AccountTypeSeeder, CurrencySeeder, FiscalYearSeeder, HospitalChartOfAccountsSeeder,
-   HospitalCostCenterSeeder, AccountingReportsMenuSeeder, ConsultationPolicyMenuSeeder,
+   HospitalCostCenterSeeder, AccountingSetupMenuSeeder, AccountingReportsMenuSeeder, ConsultationPolicyMenuSeeder,
    DoctorMenuSeeder, ConsultationBillingAccountSeeder, ProcurementMasterSeeder,
    SupplierMenuSeeder, PurchaseRequestApprovalMenuSeeder, RfqMenuSeeder, QuotationMenuSeeder,
    PurchaseOrderMenuSeeder, StoreManagementSeeder, GoodsReceiptMenuSeeder, InventoryMenuSeeder,

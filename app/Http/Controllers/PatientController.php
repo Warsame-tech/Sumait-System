@@ -758,7 +758,7 @@ class PatientController extends Controller
                 ],
                 'gender' => [
                     'nullable',
-                    Rule::in(['male','female','other']),
+                    Rule::in(['male','female']),
                 ],
                 'marital_status_id' => [
                     'nullable', 'integer',
