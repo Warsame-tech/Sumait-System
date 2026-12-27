@@ -88,13 +88,16 @@
     }"
 
     x-data="{
-        {{-- Menus start closed on a plain load or refresh. After a submenu click, that menu stays open on the next page
-             (a one-time sessionStorage hand-off, consumed here, so a later refresh closes it again). --}}
+        {{-- Arriving by a link (sidebar, in-page tabs/cards, redirects, back/forward) opens the current page's menu.
+             A refresh (reload) starts with all menus closed. --}}
         openMenu: (() => {
-            let kept = null;
-            try { kept = sessionStorage.getItem('erp.sidebar.keepOpen'); sessionStorage.removeItem('erp.sidebar.keepOpen'); } catch (e) {}
             const current = @js($currentActiveMenuId ? (int) $currentActiveMenuId : null);
-            return current !== null && kept === String(current) ? current : null;
+            let reload = false;
+            try {
+                const nav = performance.getEntriesByType('navigation')[0];
+                reload = nav ? nav.type === 'reload' : performance.navigation?.type === 1;
+            } catch (e) {}
+            return reload ? null : current;
         })(),
         alwaysOpenMenus: @js($navigationMenus->where('is_auto_open', true)->pluck('id')->values()),
 
@@ -369,7 +372,7 @@
 
                                 <a
                                     href="{{ route($submenu->route_name, str_starts_with($submenu->route_name, 'doctor.visits.') && request()->filled('date') ? ['date'=>request()->query('date')] : []) }}"
-                                    @click="mobileSidebar = false; try { sessionStorage.setItem('erp.sidebar.keepOpen', '{{ (int) $menu->id }}') } catch (e) {}"
+                                    @click="mobileSidebar = false"
                                     title="{{ $submenu->name }}"
                                     @if($submenuIsActive)
                                         aria-current="page"
