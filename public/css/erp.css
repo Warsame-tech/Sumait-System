@@ -259,6 +259,10 @@ button:disabled {
     transition: border-color .2s, box-shadow .2s;
 }
 
+/* Keep room for inline icons (the padding above would otherwise override Tailwind's layered pl-/pr- utilities). */
+.erp-input.pl-12 { padding-left: 3rem; }
+.erp-input.pr-12 { padding-right: 3rem; }
+
 .erp-input:focus,
 .erp-select:focus,
 .erp-textarea:focus {
