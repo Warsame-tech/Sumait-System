@@ -41,6 +41,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => CheckPermission::class,
         ]);
 
+        // Users who must change their password can only reach the change page and logout.
+        $middleware->web(append: [
+            \App\Http\Middleware\EnsurePasswordChanged::class,
+        ]);
+
     })
     ->withExceptions(function (Exceptions $exceptions): void {
 

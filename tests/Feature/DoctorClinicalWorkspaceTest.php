@@ -237,7 +237,8 @@ test('doctor visit categories are dynamic submenus with scoped dashboard views a
     foreach(['total'=>'Visit Total','pending'=>'Visit Pending','finalized'=>'Visit Finalized','in_progress'=>'Doctor Visit'] as $category=>$label){
         $submenu=Submenu::where('route_name','doctor.visits.'.$category)->firstOrFail();
         expect($submenu->menu->name)->toBe('Doctor');
-        expect($submenu->menu->is_auto_open)->toBeTrue();
+        // The Doctor menu opens and closes like the other menus (no longer always expanded).
+        expect($submenu->menu->is_auto_open)->toBeFalse();
         $this->get(route('doctor.visits.'.$category,['date'=>'2026-11-04']))->assertOk()->assertViewHas('selectedCategory',$category)->assertSee($label)->assertDontSee('data-category=',false);
     }
     $permission=Permission::whereHas('submenu',fn($q)=>$q->where('route_name','doctor.visits.pending'))->firstOrFail();

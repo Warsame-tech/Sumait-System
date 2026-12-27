@@ -23,6 +23,22 @@
             });
         })();
     </script>
+    <script>
+        // One browser shares one login session. If another tab signs in as a different user (or signs out),
+        // reload this tab so it never shows one user's screens while requests run as another.
+        (function () {
+            var me = @js((string) auth()->id());
+            var key = 'erp.auth.user';
+            try { localStorage.setItem(key, me); } catch (error) { return; }
+            function check() {
+                var current = null;
+                try { current = localStorage.getItem(key); } catch (error) { return; }
+                if (current !== null && current !== me) window.location.reload();
+            }
+            window.addEventListener('storage', function (event) { if (event.key === key) check(); });
+            document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+        })();
+    </script>
     <meta name="app-timezone" content="{{ config('app.timezone') }}">
     <script src="{{ asset('js/hospital-time.js').'?v='.filemtime(public_path('js/hospital-time.js')) }}"></script>
 

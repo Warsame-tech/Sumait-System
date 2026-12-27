@@ -754,6 +754,12 @@ Route::middleware('auth')->group(function () {
     |
     */
 
+    // Mandatory password change (first login or after an administrator reset).
+    Route::get('/password/change', [\App\Http\Controllers\Auth\PasswordChangeController::class, 'show'])
+        ->name('password.change');
+    Route::put('/password/change', [\App\Http\Controllers\Auth\PasswordChangeController::class, 'update'])
+        ->name('password.change.update');
+
     Route::post('/logout', [
         LoginController::class,
         'logout'

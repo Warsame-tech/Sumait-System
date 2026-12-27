@@ -201,6 +201,11 @@ class LoginController extends Controller
 
                 if (Route::has('password.change')) {
 
+                    $request->session()->put(
+                        \App\Http\Middleware\EnsurePasswordChanged::SESSION_KEY,
+                        true
+                    );
+
                     return redirect()
                         ->route('password.change');
 

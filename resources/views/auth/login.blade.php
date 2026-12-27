@@ -24,6 +24,14 @@
     <style>
         [x-cloak] { display: none !important; }
     </style>
+    <script>
+        // Signed out: tell other open ERP tabs (see layouts.app) so they reload too. If another tab then
+        // signs in, reload here as well: the browser shares that session, so this tab follows it.
+        try { localStorage.setItem('erp.auth.user', ''); } catch (error) {}
+        window.addEventListener('storage', function (event) {
+            if (event.key === 'erp.auth.user' && event.newValue) window.location.reload();
+        });
+    </script>
     <link rel="icon" type="image/png" href="{{ app(\App\Services\ThemeService::class)->logoUrl() }}">
     <link rel="stylesheet" href="{{ asset('css/brand.css') . '?v=' . filemtime(public_path('css/brand.css')) }}">
     @include('partials.theme')
@@ -175,6 +183,14 @@
                                 bg-emerald-50 px-4 py-3 text-sm
                                 text-emerald-800">
                         {{ session('status') }}
+                    </div>
+                @endif
+
+                @if(session('error'))
+                    <div role="alert"
+                         class="mb-5 rounded-lg border border-red-200
+                                bg-red-50 px-4 py-3 text-sm text-red-700">
+                        {{ session('error') }}
                     </div>
                 @endif
 
