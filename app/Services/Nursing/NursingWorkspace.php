@@ -10,6 +10,9 @@ class NursingWorkspace
 {
     /** Service Request categories, in the order the request window lists them. */
     public const KINDS = ClinicalOrder::LABELS;
+    /** Transfer Patient window reasons; "Other" asks for the details. */
+    public const TRANSFER_REASONS = ['Patient / family request', 'Higher level of care needed', 'Step-down: condition improved', 'Isolation / infection control',
+        'Change of department or specialty', 'Room or bed maintenance', 'Billing category change', 'Other'];
     public const ENTRIES = ['vitals' => 'Vitals', 'assessment' => 'Nursing Assessment', 'note' => 'General Note', 'discharge_summary' => 'Discharge Summary Draft', 'message' => 'Nursing / Doctor Messages'];
 
     public function __construct(private NursingAccess $access) {}

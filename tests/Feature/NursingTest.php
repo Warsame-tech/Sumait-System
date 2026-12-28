@@ -300,3 +300,29 @@ test('patient charts and service requests menu grants merge into the nursing das
     $supervisor=User::create(['group_id'=>$group->id,'username'=>'ward-supervisor','password'=>'password','is_active'=>true]);
     expect(app(NursingAccess::class)->can($supervisor,'requests','can_approve'))->toBeTrue()->and(app(NursingAccess::class)->can($supervisor,'chart','can_edit'))->toBeTrue();
 });
+
+test('transfer patient window moves the patient now and charges another billing ward only with approval and a reason',function(){
+    $this->get(route('nursing.dashboard.index'))->assertOk()->assertDontSee('data-transfer-patient=',false);
+    $this->getJson(route('nursing.transfer.panel',$this->admission))->assertForbidden();
+    $sub=Submenu::where('route_name','inpatient.current.index')->sole();
+    $grant=Permission::create(['group_id'=>$this->nurse->group_id,'submenu_id'=>$sub->id,'can_view'=>true,'can_edit'=>true]);
+    $vip=app(RoomManagementService::class)->saveRoom($this->admin,['room_code'=>'NUR-VIP','room_number'=>'9','room_type'=>'vip','maximum_beds'=>1,'billing_basis'=>'per_room','base_rate'=>'80.00','exclusive_occupancy'=>false,'status'=>'active']);
+    $this->get(route('nursing.dashboard.index'))->assertOk()->assertSeeInOrder(['>Service Request<','>Patient Chart<','data-transfer-patient="'.$this->admission->id.'"'],false)->assertSee('-Select Ward-');
+    $panel=$this->getJson(route('nursing.transfer.panel',$this->admission))->assertOk()->assertJsonPath('can_override',false)->assertJsonPath('reasons.7','Other')
+        ->assertJsonPath('admission.bed','Room 1 · Bed 1')->json();
+    // Only free beds in the nurse's rooms; the current bed is not offered.
+    expect(collect($panel['wards'])->pluck('beds')->flatten(1)->pluck('id')->all())->toBe([$this->emptyBed->id])
+        ->and(collect($panel['billing_wards'])->pluck('id')->all())->toContain($vip->id);
+    $move=fn(array $extra=[])=>$this->postJson(route('nursing.transfer',$this->admission),array_replace(['request_key'=>(string)Str::uuid(),'room_id'=>$this->room->id,'bed_id'=>$this->emptyBed->id,'transfer_reason'=>'Patient / family request'],$extra));
+    $move(['billing_room_id'=>$vip->id,'billing_override_reason'=>'Family pays VIP rate'])->assertForbidden();
+    $move()->assertOk()->assertJsonPath('message','Saved successfully.');
+    $now=$this->admission->currentBedAssignment()->sole();
+    expect($now->bed_id)->toBe($this->emptyBed->id)->and($now->assigned_at->eq(now()))->toBeTrue()->and($now->room_base_rate)->toBe('10.00');
+    $grant->update(['can_approve'=>true]);
+    $back=['bed_id'=>$this->bed->id,'billing_room_id'=>$vip->id,'transfer_reason'=>'Billing category change'];
+    $move($back)->assertStatus(422)->assertJsonPath('message','Enter the reason for using a different billing ward rate.');
+    $move($back+['billing_override_reason'=>'Family pays VIP rate'])->assertOk();
+    $now=$this->admission->currentBedAssignment()->sole();
+    expect($now->bed_id)->toBe($this->bed->id)->and($now->room_base_rate)->toBe('80.00')->and($now->billing_basis)->toBe('per_room')
+        ->and($now->accommodation_snapshot['billing_room_code'])->toBe('NUR-VIP')->and($now->transfer_reason)->toContain('Family pays VIP rate');
+});

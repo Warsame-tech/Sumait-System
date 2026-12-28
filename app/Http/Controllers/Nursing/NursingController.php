@@ -62,7 +62,8 @@ class NursingController extends Controller
         $can = fn ($page, $ability = 'can_view') => $this->access->can($r->user(), $page, $ability);
         $pageTitle = 'Nursing Dashboard';
         $stores = $can('requests') ? app(ClinicalCatalog::class)->stores($r->user()) : collect();
-        return view('nursing.dashboard', compact('rooms', 'cards', 'counts', 'admissions', 'noticeIds', 'visibleBeds', 'can', 'pageTitle', 'stores'));
+        $canTransfer = $can('chart', 'can_edit') && app(PermissionService::class)->can($r->user(), 'inpatient.current.index', 'can_edit');
+        return view('nursing.dashboard', compact('rooms', 'cards', 'counts', 'admissions', 'noticeIds', 'visibleBeds', 'can', 'pageTitle', 'stores', 'canTransfer'));
     }
 
     public function chart(Request $r, InpatientAdmission $admission)
@@ -164,9 +165,35 @@ class NursingController extends Controller
     public function notice(Request $r, InpatientAdmission $admission) { return $this->mutation($r, fn () => $this->workspace->notice($r->user(), $admission, $r->all())); }
     public function doctor(Request $r, InpatientAdmission $admission) { return $this->mutation($r, fn () => $this->workspace->transferDoctor($r->user(), $admission, $r->all())); }
 
+    /** Transfer Patient window: free beds in the nurse's rooms, billing wards with their rates, and the reasons list. */
+    public function transferPanel(Request $r, InpatientAdmission $admission)
+    {
+        $this->access->authorize($r->user(), 'chart', 'can_edit');
+        \App\Services\Inpatient\InpatientAccess::authorize($r->user(), 'current', 'can_edit');
+        $this->access->admission($r->user(), $admission, true);
+        $admission->load(['patient', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
+        $current = $admission->currentBedAssignment;
+        $rooms = app(InpatientDirectory::class)->availableRooms($admission->id)->whereIn('id', $this->access->rooms($r->user())->pluck('id'));
+        $rate = fn ($room) => 'USD '.$room->base_rate.' / '.str_replace('_', ' ', $room->billing_basis);
+        return response()->json([
+            'admission' => ['id' => $admission->id, 'number' => $admission->admission_number, 'patient' => $admission->patient->full_name, 'uhid' => $admission->patient->uhid,
+                'bed' => 'Room '.($current?->room?->room_number ?? '—').' · Bed '.($current?->bed?->bed_number ?? '—'),
+                'billing' => ($current?->accommodation_snapshot['billing_room_code'] ?? $current?->room?->room_code).' · USD '.$current?->room_base_rate],
+            'wards' => $rooms->values()->map(fn ($room) => ['id' => $room->id, 'label' => 'Room '.$room->room_number.' · '.$room->room_code.' ('.ucfirst($room->room_type).')',
+                'rate' => $rate($room), 'beds' => $room->beds->where('id', '!=', $current?->bed_id)->values()->map(fn ($bed) => ['id' => $bed->id, 'label' => 'Bed '.$bed->bed_number.' · '.$bed->bed_code])])
+                ->filter(fn ($ward) => $ward['beds']->isNotEmpty())->values(),
+            'billing_wards' => Room::where('status', 'active')->orderBy('room_number')->get()->map(fn ($room) => ['id' => $room->id, 'label' => 'Room '.$room->room_number.' · '.$room->room_code.' · '.$rate($room)]),
+            'can_override' => app(PermissionService::class)->can($r->user(), 'inpatient.current.index', 'can_approve'),
+            'reasons' => NursingWorkspace::TRANSFER_REASONS,
+            'url' => route('nursing.transfer', $admission),
+        ]);
+    }
+
     public function transfer(Request $r, InpatientAdmission $admission)
     {
         $this->access->authorize($r->user(), 'chart', 'can_edit');
+        // The Transfer Patient window transfers at the current time.
+        if (!$r->filled('assigned_at')) $r->merge(['assigned_at' => now(config('app.timezone'))->format('Y-m-d H:i:s')]);
         return $this->mutation($r, function () use ($r, $admission) {
             DB::transaction(function () use ($r, $admission) {
                 \App\Models\Patient::whereKey($admission->patient_id)->lockForUpdate()->firstOrFail();

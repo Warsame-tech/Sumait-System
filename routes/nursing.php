@@ -20,5 +20,6 @@ Route::middleware('auth')->prefix('nursing')->name('nursing.')->controller(Nursi
     Route::post('/admissions/{admission}/services/{item}/review', 'review')->whereNumber(['admission', 'item'])->name('services.review');
     Route::post('/admissions/{admission}/discharge-notice', 'notice')->whereNumber('admission')->name('notice');
     Route::post('/admissions/{admission}/doctor', 'doctor')->whereNumber('admission')->name('doctor');
+    Route::get('/admissions/{admission}/transfer-panel', 'transferPanel')->whereNumber('admission')->name('transfer.panel');
     Route::post('/admissions/{admission}/bed', 'transfer')->whereNumber('admission')->name('transfer');
 });

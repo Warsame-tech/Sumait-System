@@ -116,7 +116,8 @@ class AdmissionService
     {
         InpatientAccess::authorize($user, 'current', 'can_edit');
         $d = Validator::make($input, ['request_key' => 'required|uuid', 'room_id' => 'required|integer|exists:rooms,id', 'bed_id' => 'required|integer|exists:beds,id',
-            'assigned_at' => 'required|date|before_or_equal:now', 'transfer_reason' => 'required|string|min:3|max:2000'])->validate();
+            'assigned_at' => 'required|date|before_or_equal:now', 'transfer_reason' => 'required|string|min:3|max:2000',
+            'billing_room_id' => 'nullable|integer|exists:rooms,id', 'billing_override_reason' => 'nullable|string|max:1000'])->validate();
 
         return DB::transaction(function () use ($user, $hint, $d) {
             $admission = InpatientAdmission::whereKey($hint->id)->lockForUpdate()->firstOrFail();
@@ -132,17 +133,28 @@ class AdmissionService
             $at = CarbonImmutable::parse($d['assigned_at'], config('app.timezone'));
             abort_if($at->lt($old->assigned_at), 422, 'Transfer cannot precede the current bed assignment.');
             // Consistent room/bed order serializes capacity and exclusivity, including same-room transfers.
-            $rooms = Room::whereIn('id', [$old->room_id, $d['room_id']])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $billingId = (int) ($d['billing_room_id'] ?? $d['room_id']);
+            $rooms = Room::whereIn('id', array_unique([$old->room_id, $d['room_id'], $billingId]))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $beds = Bed::whereIn('id', [$old->bed_id, $d['bed_id']])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $room = $rooms->get((int) $d['room_id']);
             $bed = $beds->get((int) $d['bed_id']);
             abort_unless($room && $bed && $bed->room_id === $room->id, 422, 'Choose a bed belonging to the selected room.');
             $this->available($room, $bed, $admission->id);
-            $snapshot = $this->policySnapshot($room, $at);
+            // Billing Ward: the room rate charged from now on. A rate other than the new room's needs approval and a reason, as at admission.
+            $billingRoom = $rooms->get($billingId);
+            abort_unless($billingRoom && $billingRoom->status === 'active', 422, 'Select an active billing ward.');
+            if ($billingRoom->id !== $room->id) {
+                InpatientAccess::authorize($user, 'current', 'can_approve');
+                abort_if(trim($d['billing_override_reason'] ?? '') === '', 422, 'Enter the reason for using a different billing ward rate.');
+            }
+            $this->policySnapshot($room, $at);
+            $snapshot = $this->policySnapshot($billingRoom, $at);
             $old->update(['released_at' => $at, 'released_by' => $user->id, 'active_bed_id' => null, 'active_admission_id' => null, 'exclusive_room_id' => null]);
             $beds[$old->bed_id]->update(['status' => 'available', 'updated_by' => $user->id]);
-            $next = $this->assign($user, $admission, $room, $bed, $at, $snapshot, 'transfer', $d['request_key'], $d['transfer_reason']);
-            InpatientAccess::audit($user, 'bed_transferred', $admission, ['old_assignment_id' => $old->id, 'new_assignment_id' => $next->id, 'reason' => $d['transfer_reason']]);
+            $reason = $d['transfer_reason'].($billingRoom->id !== $room->id ? ' · Billing ward '.$billingRoom->room_code.': '.trim($d['billing_override_reason']) : '');
+            $next = $this->assign($user, $admission, $room, $bed, $at, $snapshot, 'transfer', $d['request_key'], $reason, $billingRoom);
+            InpatientAccess::audit($user, 'bed_transferred', $admission, ['old_assignment_id' => $old->id, 'new_assignment_id' => $next->id, 'reason' => $d['transfer_reason'],
+                'billing_room_id' => $billingRoom->id, 'billing_override_reason' => $billingRoom->id !== $room->id ? trim($d['billing_override_reason']) : null]);
 
             return $next;
         }, 3);
