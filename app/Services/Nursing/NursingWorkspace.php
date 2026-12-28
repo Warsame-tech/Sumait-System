@@ -13,6 +13,9 @@ class NursingWorkspace
     /** Transfer Patient window reasons; "Other" asks for the details. */
     public const TRANSFER_REASONS = ['Patient / family request', 'Higher level of care needed', 'Step-down: condition improved', 'Isolation / infection control',
         'Change of department or specialty', 'Room or bed maintenance', 'Billing category change', 'Other'];
+    /** Discharge Intimation types. */
+    public const DISCHARGE_TYPES = ['regular' => 'Regular discharge', 'lama' => 'Patient left hospital on his own will', 'emergency' => 'Emergency discharge',
+        'death' => 'Death of patient', 'transferred' => 'Transferred'];
     public const ENTRIES = ['vitals' => 'Vitals', 'assessment' => 'Nursing Assessment', 'note' => 'General Note', 'discharge_summary' => 'Discharge Summary Draft', 'message' => 'Nursing / Doctor Messages'];
 
     public function __construct(private NursingAccess $access) {}
@@ -165,7 +168,9 @@ class NursingWorkspace
     public function notice(User $user, InpatientAdmission $hint, array $input): void
     {
         $this->access->authorize($user, 'chart', 'can_edit');
-        $d = Validator::make($input, ['version' => 'required|integer|min:0', 'discharge_notice' => 'required|boolean', 'expected_discharge_at' => 'nullable|date', 'reason' => 'required|string|min:3|max:2000'])->validate();
+        $d = Validator::make($input, ['version' => 'required|integer|min:0', 'discharge_notice' => 'required|boolean', 'expected_discharge_at' => 'nullable|date',
+            'discharge_type' => 'nullable|in:'.implode(',', array_keys(self::DISCHARGE_TYPES)), 'reason' => 'required_without:discharge_type|nullable|string|min:3|max:2000'])->validate();
+        $d['reason'] = trim($d['reason'] ?? '') ?: self::DISCHARGE_TYPES[$d['discharge_type']];
         DB::transaction(function () use ($user, $hint, $d) {
             $a = $this->locked($user, $hint);
             $prior = DB::table('nursing_stays')->where('inpatient_admission_id', $a->id)->lockForUpdate()->first();
@@ -173,7 +178,7 @@ class NursingWorkspace
             $at = !empty($d['expected_discharge_at']) ? CarbonImmutable::parse($d['expected_discharge_at'], config('app.timezone')) : null;
             abort_if($at?->lt($a->admission_date), 422, 'Expected discharge cannot precede admission.');
             $data = ['discharge_notice' => (bool) $d['discharge_notice'], 'expected_discharge_at' => $d['discharge_notice'] ? $at : null,
-                'notice_reason' => $d['reason'], 'version' => ($prior->version ?? 0) + 1, 'updated_by' => $user->id, 'updated_at' => now()];
+                'discharge_type' => $d['discharge_notice'] ? ($d['discharge_type'] ?? null) : null, 'notice_reason' => $d['reason'], 'version' => ($prior->version ?? 0) + 1, 'updated_by' => $user->id, 'updated_at' => now()];
             if ($prior) DB::table('nursing_stays')->where('id', $prior->id)->update($data);
             else DB::table('nursing_stays')->insert(['inpatient_admission_id' => $a->id, 'created_at' => now()] + $data);
             $this->audit($user, 'discharge_notice', $a, $data, $prior ? (array) $prior : null);

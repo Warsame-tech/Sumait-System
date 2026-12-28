@@ -288,6 +288,7 @@
 
     @if($inpatients->isNotEmpty())
         @push('styles')<link rel="stylesheet" href="{{ asset('css/nursing.css').'?v='.filemtime(public_path('css/nursing.css')) }}">@endpush
+        @push('scripts')<script src="{{ asset('js/nursing.js').'?v='.filemtime(public_path('js/nursing.js')) }}" defer></script>@endpush
         @include('nursing._service-modal', ['stores' => $stores ?? collect(), 'panelUrl' => route('clinical.doctor-inpatients.panel', 0), 'reloadOnChange' => true,
             'medNote' => 'Medicines you send go straight to Pharmacy for dispensing.'])
     @endif

@@ -5,7 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{Bed, ClinicalOrder, Department, Doctor, InpatientAdmission, NursingEntry, NursingServiceItem, NursingServiceRequest, Room, User};
 use App\Services\Clinical\ClinicalCatalog;
 use App\Services\Inpatient\{AdmissionService, AdmissionStaySummary, InpatientDirectory};
-use App\Services\Nursing\{NursingAccess, NursingActivitySheet, NursingWorkspace, ServicePanel};
+use App\Services\Nursing\{NursingAccess, NursingActivitySheet, NursingAssessment, NursingDocuments, NursingWorkspace, ServicePanel};
 use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -203,6 +203,127 @@ class NursingController extends Controller
                 app(AdmissionService::class)->transfer($r->user(), $a, $r->all());
             }, 3);
         });
+    }
+
+    private function header(InpatientAdmission $a): array
+    {
+        $a->loadMissing(['patient', 'department', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
+        $room = $a->currentBedAssignment?->room;
+        return ['id' => $a->id, 'number' => $a->admission_number, 'patient' => $a->patient->full_name, 'uhid' => $a->patient->uhid,
+            'age_sex' => trim(($a->patient->age_display ?? '').' / '.ucfirst($a->patient->gender ?? ''), ' /'),
+            'ward' => trim(($room ? ucfirst($room->room_type).' · Room '.$room->room_number : 'Room —').' - Bed '.($a->currentBedAssignment?->bed?->bed_number ?? '—')),
+            'department' => $a->department?->name, 'admitted' => $a->admission_date->format('d M Y H:i'),
+            'diagnosis' => collect($a->intake_details['diagnoses'] ?? [])->map(fn ($d) => trim(($d['code'] ?? '').' '.($d['name'] ?? '')))->filter()->implode(', ') ?: ($a->admission_reason ?: '—')];
+    }
+
+    private function staffName(Request $r): string { return $r->user()->employee?->full_name ?: ($r->user()->name ?? $r->user()->username); }
+
+    /** Change Doctor window: active doctors of the admission departments, with the current primary / secondary marked. */
+    public function doctorPanel(Request $r, InpatientAdmission $admission)
+    {
+        $this->access->authorize($r->user(), 'chart', 'can_edit');
+        \App\Services\Inpatient\InpatientAccess::authorize($r->user(), 'current', 'can_edit');
+        $this->access->admission($r->user(), $admission, true);
+        $departments = Department::admission()->pluck('name', 'id');
+        $doctors = Doctor::where('is_active', true)->whereHas('employee', fn ($q) => $q->active()->whereIn('department_id', $departments->keys()))->with('employee')->get()
+            ->sortBy(fn ($d) => [$d->id === $admission->attending_doctor_id ? 0 : ($d->id === $admission->secondary_doctor_id ? 1 : 2), $d->employee->full_name])->values();
+        return response()->json(['admission' => $this->header($admission), 'url' => route('nursing.doctor.change', $admission),
+            'doctors' => $doctors->map(function ($d) use ($admission, $departments) {
+                $photo = $d->employee->photo;
+                return ['id' => $d->id, 'name' => $d->employee->full_name, 'specialization' => $d->specialization, 'department_id' => $d->employee->department_id,
+                    'department' => $departments[$d->employee->department_id] ?? '', 'same_department' => $d->employee->department_id === $admission->department_id,
+                    'photo' => $photo && preg_match('#^employees/[a-f0-9-]+\.(jpg|jpeg|png|webp)$#i', $photo) && is_file(public_path($photo)) ? asset($photo) : null,
+                    'role' => $d->id === $admission->attending_doctor_id ? 'primary' : ($d->id === $admission->secondary_doctor_id ? 'secondary' : null)];
+            })]);
+    }
+
+    /** Make one doctor the primary or the secondary doctor; the rest of the assignment follows the department rules. */
+    public function changeDoctor(Request $r, InpatientAdmission $admission)
+    {
+        $d = $r->validate(['request_key' => 'required|uuid', 'doctor_id' => 'required|integer', 'role' => 'required|in:primary,secondary', 'reason' => 'required|string|min:3|max:2000']);
+        $doctor = Doctor::with('employee')->find($d['doctor_id']);
+        abort_unless($doctor?->employee, 422, 'Select an active doctor.');
+        $secondary = $admission->secondary_doctor_id ? Doctor::with('employee')->find($admission->secondary_doctor_id) : null;
+        if ($d['role'] === 'primary') {
+            // A secondary doctor stays only while they work in the new primary doctor's department.
+            $keep = $secondary && $secondary->id !== $doctor->id && $secondary->employee?->department_id === $doctor->employee->department_id;
+            $target = ['department_id' => $doctor->employee->department_id, 'attending_doctor_id' => $doctor->id, 'secondary_doctor_id' => $keep ? $secondary->id : null];
+        } else {
+            abort_if($doctor->id === $admission->attending_doctor_id, 422, 'This doctor is already the primary doctor.');
+            $target = ['department_id' => $admission->department_id, 'attending_doctor_id' => $admission->attending_doctor_id, 'secondary_doctor_id' => $doctor->id];
+        }
+        return $this->mutation($r, fn () => $this->workspace->transferDoctor($r->user(), $admission, $target + ['request_key' => $d['request_key'], 'reason' => $d['reason'],
+            'effective_at' => now(config('app.timezone'))->format('Y-m-d H:i:s')]));
+    }
+
+    /** Discharge Intimation window. */
+    public function dischargePanel(Request $r, InpatientAdmission $admission)
+    {
+        $this->access->authorize($r->user(), 'chart');
+        $this->access->admission($r->user(), $admission);
+        $stay = DB::table('nursing_stays')->where('inpatient_admission_id', $admission->id)->first();
+        $editor = $stay?->updated_by ? User::with('employee')->find($stay->updated_by) : null;
+        $tz = config('app.timezone');
+        return response()->json(['admission' => $this->header($admission), 'types' => NursingWorkspace::DISCHARGE_TYPES, 'nurse' => $this->staffName($r),
+            'now' => now($tz)->format('Y-m-d\TH:i'), 'min' => $admission->admission_date->format('Y-m-d\TH:i'),
+            'stay' => ['active' => (bool) ($stay->discharge_notice ?? false), 'version' => (int) ($stay->version ?? 0), 'type' => $stay->discharge_type ?? null,
+                'at' => !empty($stay?->expected_discharge_at) ? \Carbon\CarbonImmutable::parse($stay->expected_discharge_at, $tz)->format('Y-m-d\TH:i') : null,
+                'reason' => $stay->notice_reason ?? null, 'by' => $editor?->employee?->full_name ?? $editor?->username,
+                'updated' => !empty($stay?->updated_at) ? \Carbon\CarbonImmutable::parse($stay->updated_at)->timezone($tz)->format('d M Y H:i') : null],
+            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_edit'), 'url' => route('nursing.notice', $admission)]);
+    }
+
+    /** Discharge Summary / General Template window. */
+    public function documentPanel(Request $r, InpatientAdmission $admission, NursingDocuments $docs)
+    {
+        $this->access->authorize($r->user(), 'chart');
+        $this->access->admission($r->user(), $admission);
+        $kind = $r->validate(['kind' => 'required|in:'.implode(',', array_keys(NursingDocuments::KINDS))])['kind'];
+        $theme = app(\App\Services\ThemeService::class);
+        return response()->json(['admission' => $this->header($admission), 'kind' => $kind, 'title' => NursingDocuments::KINDS[$kind],
+            'templates' => $docs->templates($kind), 'documents' => $docs->documents($admission, $kind)->map(fn ($d) => (array) $d + ['label' => $d->title.' · '.\Carbon\CarbonImmutable::parse($d->updated_at)->timezone(config('app.timezone'))->format('d M Y H:i').' · '.$d->updated_by]),
+            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_create'), 'can_template' => $this->access->can($r->user(), 'chart', 'can_approve'),
+            'print' => ['logo' => $theme->logoUrl(), 'hospital' => config('app.name')],
+            'urls' => ['render' => route('nursing.documents.render', $admission), 'save' => route('nursing.documents.store', $admission), 'template' => route('nursing.templates.store')]]);
+    }
+
+    public function renderTemplate(Request $r, InpatientAdmission $admission, NursingDocuments $docs)
+    {
+        $this->access->authorize($r->user(), 'chart');
+        $this->access->admission($r->user(), $admission);
+        $d = $r->validate(['kind' => 'required|in:'.implode(',', array_keys(NursingDocuments::KINDS)), 'template_id' => 'required|integer']);
+        return response()->json($docs->render($r->user(), $admission, (int) $d['template_id'], $d['kind']));
+    }
+
+    public function saveDocument(Request $r, InpatientAdmission $admission, NursingDocuments $docs)
+    {
+        $saved = null;
+        $response = $this->mutation($r, function () use ($r, $admission, $docs, &$saved) { $saved = $docs->save($r->user(), $admission, $r->all()); });
+        return $saved ? response()->json(['message' => 'Document saved.', 'document' => $saved]) : $response;
+    }
+
+    public function saveTemplate(Request $r, NursingDocuments $docs)
+    {
+        $id = null;
+        $response = $this->mutation($r, function () use ($r, $docs, &$id) { $id = $docs->saveTemplate($r->user(), $r->all()); });
+        return $id ? response()->json(['message' => 'Template saved.', 'id' => $id]) : $response;
+    }
+
+    /** Nursing Assessment Form, filled with the latest assessment of this admission. */
+    public function assessmentPanel(Request $r, InpatientAdmission $admission, NursingAssessment $form)
+    {
+        $this->access->authorize($r->user(), 'chart');
+        $this->access->admission($r->user(), $admission);
+        $latest = $form->latest($admission);
+        return response()->json(['admission' => $this->header($admission), 'staff' => $this->staffName($r), 'now' => now(config('app.timezone'))->format('Y-m-d\TH:i'),
+            'min' => $admission->admission_date->format('Y-m-d\TH:i'), 'values' => $latest?->content ?? (object) [],
+            'last' => $latest ? $latest->recorded_at->format('d M Y H:i').' · '.($latest->author?->name ?? '') : null,
+            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_create'), 'url' => route('nursing.assessment.store', $admission)]);
+    }
+
+    public function saveAssessment(Request $r, InpatientAdmission $admission, NursingAssessment $form)
+    {
+        return $this->mutation($r, fn () => $form->save($r->user(), $admission, $r->all()));
     }
 
     public function access(Request $r)

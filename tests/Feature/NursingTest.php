@@ -18,7 +18,7 @@ beforeEach(function () {
     foreach(['2026_10_24_080000_create_diagnostic_masters.php','2026_10_24_100000_create_pathology_masters.php','2026_10_25_120000_create_shared_item_master.php','2026_10_26_180000_create_stores_master.php',
         '2026_10_26_200000_create_goods_receipt_management.php','2026_10_26_220000_create_inventory_ledger.php','2026_11_04_140000_create_clinical_workspace.php','2026_11_06_120000_create_opd_bills.php','2026_11_06_130000_add_discount_to_opd_bill_lines.php',
         '2026_12_08_150000_create_pharmacy_sales.php','2026_12_08_180000_create_inpatient_foundation.php','2026_12_21_130000_add_secondary_doctor_to_inpatient_admissions.php','2026_12_21_140000_allow_direct_inpatient_admission.php',
-        '2026_12_21_150000_add_inpatient_intake_details.php','2026_12_21_160000_add_inpatient_admission_deposit.php','2026_12_22_140000_link_service_orders_to_admissions.php','2026_12_22_160000_create_nursing_workspace.php'] as $file) (require database_path('migrations/'.$file))->up();
+        '2026_12_21_150000_add_inpatient_intake_details.php','2026_12_21_160000_add_inpatient_admission_deposit.php','2026_12_22_140000_link_service_orders_to_admissions.php','2026_12_22_160000_create_nursing_workspace.php','2026_12_29_100000_add_nursing_documents.php'] as $file) (require database_path('migrations/'.$file))->up();
     $this->travelTo(CarbonImmutable::parse('2026-12-22 15:00:00','Africa/Mogadishu'));
     $adminGroup=Group::create(['name'=>'Super Administrator','is_active'=>true]);
     $this->admin=User::create(['group_id'=>$adminGroup->id,'username'=>'nursing-admin','password'=>'password','is_active'=>true]);
@@ -325,4 +325,90 @@ test('transfer patient window moves the patient now and charges another billing 
     $now=$this->admission->currentBedAssignment()->sole();
     expect($now->bed_id)->toBe($this->bed->id)->and($now->room_base_rate)->toBe('80.00')->and($now->billing_basis)->toBe('per_room')
         ->and($now->accommodation_snapshot['billing_room_code'])->toBe('NUR-VIP')->and($now->transfer_reason)->toContain('Family pays VIP rate');
+});
+
+test('change doctor window makes a doctor primary or secondary following the department rules',function(){
+    $this->get(route('nursing.dashboard.index'))->assertOk()->assertDontSee('data-change-doctor=',false);
+    $this->getJson(route('nursing.doctor.panel',$this->admission))->assertForbidden();
+    Permission::create(['group_id'=>$this->nurse->group_id,'submenu_id'=>Submenu::where('route_name','inpatient.current.index')->value('id'),'can_view'=>true,'can_edit'=>true]);
+    $surgery=Department::create(['code'=>'SUR','name'=>'Surgery','department_type'=>'clinical','has_admission'=>true,'has_consultation'=>true,'is_active'=>true]);
+    $make=fn($no,$dept)=>Doctor::create(['employee_id'=>Employee::create(['employee_no'=>$no,'first_name'=>$no,'last_name'=>'Doctor','sex'=>'male','phone'=>'0','employment_status'=>'active','department_id'=>$dept->id,'job_type_id'=>1,'job_function_id'=>1,'branch_id'=>1,'designation_id'=>1])->id,'consultation_fee'=>0,'is_active'=>true]);
+    $colleague=$make('SAME',$this->dept);$surgeon=$make('SURG',$surgery);
+    $this->get(route('nursing.dashboard.index'))->assertSee('data-change-doctor="'.$this->admission->id.'"',false)->assertSee('Change Doctor');
+    $panel=$this->getJson(route('nursing.doctor.panel',$this->admission))->assertOk()->json();
+    expect(collect($panel['doctors'])->pluck('role','id')->all())->toBe([$this->doctor->id=>'primary',$colleague->id=>null,$surgeon->id=>null])
+        ->and(collect($panel['doctors'])->firstWhere('id',$surgeon->id)['same_department'])->toBeFalse();
+    $change=fn($doctor,$role)=>$this->postJson(route('nursing.doctor.change',$this->admission),['request_key'=>(string)Str::uuid(),'doctor_id'=>$doctor->id,'role'=>$role,'reason'=>'Ward round handover']);
+    $change($this->doctor,'secondary')->assertStatus(422);
+    $change($surgeon,'secondary')->assertStatus(422);
+    $change($colleague,'secondary')->assertOk();
+    expect($this->admission->fresh()->only(['attending_doctor_id','secondary_doctor_id']))->toBe(['attending_doctor_id'=>$this->doctor->id,'secondary_doctor_id'=>$colleague->id]);
+    // A primary doctor from another department moves the admission there; the old secondary doctor cannot follow.
+    $change($surgeon,'primary')->assertOk();
+    expect($this->admission->fresh()->only(['department_id','attending_doctor_id','secondary_doctor_id']))->toBe(['department_id'=>$surgery->id,'attending_doctor_id'=>$surgeon->id,'secondary_doctor_id'=>null])
+        ->and(DB::table('nursing_doctor_transfers')->count())->toBe(2);
+});
+
+test('discharge intimation window records the discharge type and time and can be cancelled',function(){
+    $this->get(route('nursing.dashboard.index'))->assertSee('data-discharge="'.$this->admission->id.'"',false)->assertSee('Patient left hospital on his own will');
+    $panel=$this->getJson(route('nursing.discharge.panel',$this->admission))->assertOk()->assertJsonPath('stay.active',false)->assertJsonPath('admission.ward','Shared · Room 1 - Bed 1')->json();
+    $send=fn(array $data)=>$this->postJson(route('nursing.notice',$this->admission),$data);
+    $send(['version'=>0,'discharge_notice'=>true,'expected_discharge_at'=>'2026-12-23 10:00:00','discharge_type'=>'holiday'])->assertStatus(422);
+    $send(['version'=>0,'discharge_notice'=>true,'expected_discharge_at'=>'2026-12-23 10:00:00'])->assertStatus(422);
+    $send(['version'=>0,'discharge_notice'=>true,'expected_discharge_at'=>'2026-12-23 10:00:00','discharge_type'=>'regular'])->assertOk();
+    $stay=DB::table('nursing_stays')->sole();
+    expect($stay->discharge_type)->toBe('regular')->and($stay->notice_reason)->toBe('Regular discharge');
+    $this->getJson(route('nursing.discharge.panel',$this->admission))->assertJsonPath('stay.active',true)->assertJsonPath('stay.type','regular')->assertJsonPath('stay.at','2026-12-23T10:00')->assertJsonPath('stay.version',1);
+    $this->get(route('nursing.dashboard.index'))->assertSee('Discharge intimation');
+    $send(['version'=>0,'discharge_notice'=>false,'reason'=>'Stale window'])->assertStatus(422);
+    $send(['version'=>1,'discharge_notice'=>false,'reason'=>'Doctor wants one more day'])->assertOk();
+    expect(DB::table('nursing_stays')->sole())->discharge_notice->toBeFalsy()->discharge_type->toBeNull();
+});
+
+test('discharge summary and general template fill templates with escaped patient data and save sanitized versioned documents',function(){
+    $this->admission->update(['admission_reason'=>'Pain <script>alert(1)</script>','intake_details'=>array_replace($this->admission->intake_details ?? [],['diagnoses'=>[['id'=>1,'code'=>'K35','name'=>'Appendicitis']]])]);
+    ClinicalOrder::create(['inpatient_admission_id'=>$this->admission->id,'patient_id'=>$this->patient->id,'doctor_id'=>$this->doctor->id,'kind'=>'laboratory','selection_key'=>'cbc','details'=>['text'=>'Complete Blood Count'],'result'=>'Hb 12.5 g/dL','submitted_by'=>$this->admin->id]);
+    $this->get(route('nursing.dashboard.index'))->assertSee('data-kind="discharge_summary"',false)->assertSee('data-kind="general"',false)->assertSee('summernote-lite.min.js');
+    $panel=$this->getJson(route('nursing.documents.panel',$this->admission).'?kind=discharge_summary')->assertOk()->assertJsonPath('can_save',true)->assertJsonPath('can_template',false)->json();
+    $general=$this->getJson(route('nursing.documents.panel',$this->admission).'?kind=general')->assertOk()->json();
+    expect(collect($general['templates'])->pluck('name')->all())->toBe(['ECG Template','Wound Care Note']);
+    $html=$this->postJson(route('nursing.documents.render',$this->admission),['kind'=>'discharge_summary','template_id'=>$panel['templates'][0]['id']])->assertOk()->json('body');
+    expect($html)->toContain('Existing Patient')->toContain('NUR-TEST')->toContain('K35 Appendicitis')->toContain('Complete Blood Count')->toContain('Hb 12.5 g/dL')
+        ->toContain('&lt;script&gt;')->not->toContain('<script')->not->toContain('[[');
+    $this->postJson(route('nursing.documents.render',$this->admission),['kind'=>'general','template_id'=>$panel['templates'][0]['id']])->assertStatus(422);
+    $save=fn(array $data)=>$this->postJson(route('nursing.documents.store',$this->admission),$data+['kind'=>'discharge_summary','template_id'=>$panel['templates'][0]['id']]);
+    $first=$save(['body'=>$html.'<p onclick="x()">Advice: rest</p><script>alert(2)</script>'])->assertOk()->json('document');
+    expect($first['body'])->toContain('Advice: rest')->not->toContain('onclick')->not->toContain('<script')->and($first['version'])->toBe(1);
+    $save(['body'=>'<p>Second new summary</p>'])->assertStatus(422)->assertJsonPath('message','A discharge summary was already saved. Reload it before saving.');
+    $save(['id'=>$first['id'],'version'=>1,'body'=>'<p>Updated summary</p>'])->assertOk()->assertJsonPath('document.version',2);
+    $save(['id'=>$first['id'],'version'=>1,'body'=>'<p>Stale summary</p>'])->assertStatus(422);
+    $save(['id'=>$first['id'],'version'=>2,'body'=>'<p>&nbsp;</p>'])->assertStatus(422);
+    foreach(['ECG one','ECG two'] as $text)$this->postJson(route('nursing.documents.store',$this->admission),['kind'=>'general','body'=>"<p>$text</p>"])->assertOk();
+    expect(DB::table('nursing_documents')->where('kind','general')->count())->toBe(2);
+    $this->getJson(route('nursing.documents.panel',$this->admission).'?kind=general')->assertJsonCount(2,'documents');
+    // Only supervisors (Approve on the Nursing Dashboard) add templates.
+    $this->postJson(route('nursing.templates.store'),['kind'=>'general','name'=>'Nurse note','body'=>'<p>[[patient_name]]</p>'])->assertForbidden();
+    nursingGrant($this->nurse,'chart',['can_approve'=>true]);
+    $this->postJson(route('nursing.templates.store'),['kind'=>'general','name'=>'Nurse note','body'=>'<p>[[patient_name]]</p>'])->assertOk();
+    $this->postJson(route('nursing.templates.store'),['kind'=>'general','name'=>'Nurse note','body'=>'<p>Again</p>'])->assertStatus(422);
+    expect(DB::table('accounting_audit_logs')->where('module','nursing')->whereIn('action',['discharge_summary_saved','general_saved','template_created'])->count())->toBe(5);
+});
+
+test('nursing assessment form saves structured answers as a new chart entry each time',function(){
+    $this->get(route('nursing.dashboard.index'))->assertSee('data-assessment="'.$this->admission->id.'"',false)->assertSee('Pain Score Chart')->assertSee('Any History Of Previous Hospitalization');
+    $this->getJson(route('nursing.assessment.panel',$this->admission))->assertOk()->assertJsonPath('last',null)->assertJsonPath('admission.number',$this->admission->admission_number);
+    $form=['request_key'=>(string)Str::uuid(),'assessment_at'=>'2026-12-22 14:30:00','height'=>170,'weight'=>65,'temperature'=>98.6,'systolic'=>120,'diastolic'=>80,'spo2'=>98,
+        'periphery'=>'warm','iv_line'=>'satisfactory','allergy'=>'yes','allergy_details'=>'Penicillin','bed_sore'=>'no','bed_sore_details'=>'ignored','pain_score'=>4,'diet_advised'=>'Soft diet'];
+    $assess=fn(array $data)=>$this->postJson(route('nursing.assessment.store',$this->admission),$data);
+    $assess(array_replace($form,['temperature'=>140]))->assertStatus(422);
+    $assess(array_replace($form,['pain_score'=>5]))->assertStatus(422);
+    $assess(array_replace($form,['assessment_at'=>'2026-12-22 16:00:00']))->assertStatus(422);
+    $assess(['request_key'=>(string)Str::uuid(),'assessment_at'=>'2026-12-22 14:30:00'])->assertStatus(422)->assertJsonPath('message','Fill in the assessment before saving.');
+    $assess($form)->assertOk();$assess($form)->assertOk();
+    $entry=NursingEntry::where('kind','assessment')->sole();
+    expect($entry->content)->toMatchArray(['form'=>'nursing_assessment_v1','allergy'=>'yes','allergy_details'=>'Penicillin','bed_sore'=>'no','pain_score'=>4])->not->toHaveKey('bed_sore_details');
+    $assess(array_replace($form,['request_key'=>(string)Str::uuid(),'pain_score'=>8]))->assertOk();
+    expect(NursingEntry::where('kind','assessment')->count())->toBe(2);
+    $this->getJson(route('nursing.assessment.panel',$this->admission))->assertJsonPath('values.pain_score',8)->assertJsonPath('values.allergy_details','Penicillin');
+    $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('Drug / Food Allergy')->assertSee('Yes — Penicillin')->assertSee('120/80 mm-Hg')->assertSee('8 / 10');
 });

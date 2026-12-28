@@ -1,3 +1,17 @@
+// An open nursing window (<dialog>) covers the whole page, so SweetAlert popups are opened inside it to stay clickable.
+(() => {
+    if (!window.Swal || Swal.__nsInDialog) return;
+    const fire = Swal.fire.bind(Swal);
+    Swal.fire = (...args) => {
+        const open = [...document.querySelectorAll('dialog[open]')].pop();
+        if (!open) return fire(...args);
+        const options = typeof args[0] === 'object' && args[0] !== null ? { ...args[0] } : { title: args[0], text: args[1], icon: args[2] };
+        if (!options.target) options.target = open;
+        return fire(options);
+    };
+    Swal.__nsInDialog = true;
+})();
+
 (() => {
     'use strict';
     const chart = document.querySelector('[data-nursing-chart]');

@@ -22,4 +22,13 @@ Route::middleware('auth')->prefix('nursing')->name('nursing.')->controller(Nursi
     Route::post('/admissions/{admission}/doctor', 'doctor')->whereNumber('admission')->name('doctor');
     Route::get('/admissions/{admission}/transfer-panel', 'transferPanel')->whereNumber('admission')->name('transfer.panel');
     Route::post('/admissions/{admission}/bed', 'transfer')->whereNumber('admission')->name('transfer');
+    Route::get('/admissions/{admission}/doctor-panel', 'doctorPanel')->whereNumber('admission')->name('doctor.panel');
+    Route::post('/admissions/{admission}/change-doctor', 'changeDoctor')->whereNumber('admission')->name('doctor.change');
+    Route::get('/admissions/{admission}/discharge-panel', 'dischargePanel')->whereNumber('admission')->name('discharge.panel');
+    Route::get('/admissions/{admission}/documents', 'documentPanel')->whereNumber('admission')->name('documents.panel');
+    Route::post('/admissions/{admission}/documents/render', 'renderTemplate')->whereNumber('admission')->name('documents.render');
+    Route::post('/admissions/{admission}/documents', 'saveDocument')->whereNumber('admission')->name('documents.store');
+    Route::post('/document-templates', 'saveTemplate')->name('templates.store');
+    Route::get('/admissions/{admission}/assessment', 'assessmentPanel')->whereNumber('admission')->name('assessment.panel');
+    Route::post('/admissions/{admission}/assessment', 'saveAssessment')->whereNumber('admission')->name('assessment.store');
 });

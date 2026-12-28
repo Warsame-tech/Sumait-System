@@ -152,3 +152,73 @@
 .ns-tp-row>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .ns-tp-hint{font-size:12px;color:#5a6f80}
 @media (max-width:720px){.ns-tp-row{grid-template-columns:1fr}}
+/* Nursing Dashboard windows: Change Doctor, Discharge Intimation, documents, assessment */
+.ns-row-actions{display:grid!important;grid-template-columns:repeat(4,max-content);min-width:0}
+.ns-row-actions .ns-button.ns-small{padding:5px 9px;font-size:12px;justify-content:center}
+@media (max-width:1400px){.ns-row-actions{grid-template-columns:repeat(2,max-content)}}
+.ns-win{width:min(1000px,96vw)}
+.ns-win-body{flex:1;min-height:0;overflow:auto;padding:16px 26px 26px;display:flex;flex-direction:column;gap:12px}
+.ns-win-patient{margin:0;font-size:13px;color:#4f6577}
+.ns-win-hint{margin:0;font-size:13px;color:#5a6f80}
+.ns-win-row{display:grid;grid-template-columns:200px minmax(0,520px);align-items:center;gap:12px}
+.ns-win-row.ns-win-top{align-items:start}
+.ns-win .ns-win-label,.ns-win .ns-win-row>label{margin:0!important;font-size:14px!important;font-weight:700!important;color:#24384a!important;text-transform:none!important;letter-spacing:0!important}
+.ns-win .ns-win-row input,.ns-win .ns-win-row textarea,.ns-win .ns-doc-bar select,.ns-win .ns-as-list input:not([type=radio]){width:100%;min-height:34px;padding:5px 10px!important;border:1px solid #9aa9b5!important;border-radius:8px!important;font-size:13px!important;background:#fff;color:#24384a}
+.ns-win input[readonly]{background:#f3f5f7!important;color:#4f6577}
+.ns-win-inline{display:flex;gap:10px}.ns-win-inline input{max-width:200px}
+.ns-win .ns-radio{display:inline-flex!important;align-items:center;gap:6px;margin:0 14px 0 0!important;font-size:13px!important;font-weight:500!important;color:#24384a!important;text-transform:none!important;letter-spacing:0!important;cursor:pointer}
+.ns-win .ns-radio input{width:auto;min-height:0;accent-color:var(--theme-secondary,#5aa9b5)}
+.ns-di-types{display:flex;flex-direction:column;gap:7px}
+.ns-di-state{margin:0;padding:8px 12px;border-radius:6px;background:#fff4dc;color:#7a4e00;font-size:13px;font-weight:600}
+.ns-sr-primary.ns-danger{background:#b0293f;color:#fff}
+.ns-cd-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.ns-cd-card{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #d6dee5;border-radius:8px;background:#fff;text-align:left;cursor:pointer;color:#24384a}
+.ns-cd-card:hover,.ns-cd-card:focus-visible{border-color:var(--theme-secondary,#5aa9b5);box-shadow:0 0 0 3px #5aa9b533;outline:0}
+.ns-cd-card[data-role=primary]{background:#eef8f9!important;border-color:var(--theme-secondary,#5aa9b5)}.ns-cd-role{padding:3px 8px;border-radius:999px;background:#e6eef3;color:#2e5d6e;font-size:11px;font-weight:700;white-space:nowrap}
+.ns-cd-avatar{flex:0 0 44px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#dbe9ee;color:#2e5d6e;font-weight:700;font-size:15px}
+.ns-cd-avatar img{width:100%;height:100%;object-fit:cover}
+.ns-cd-text{display:flex;flex-direction:column;min-width:0;flex:1}.ns-cd-text small{color:#5a6f80;font-size:12px}
+.ns-cd-swal{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left}
+.ns-cd-swal label{display:flex;gap:8px;align-items:center;font-size:15px}.ns-cd-swal label.is-off{opacity:.5}
+.ns-cd-swal small{color:#8a5a00;font-size:12px}
+.ns-cd-swal textarea{width:100%;margin-top:6px;padding:8px;border:1px solid #9aa9b5;border-radius:8px;font-size:14px}
+.ns-doc{width:min(1100px,96vw)}
+.ns-doc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.ns-win .ns-doc-bar label{margin:0!important;font-size:14px!important;font-weight:700!important;color:#24384a!important;text-transform:none!important;letter-spacing:0!important}
+.ns-win .ns-doc-bar select{width:auto;min-width:240px}
+#nsDocSavedWrap{display:inline-flex;align-items:center;gap:8px}#nsDocSavedWrap[hidden]{display:none}
+.ns-doc-bar small{margin-left:auto;color:#5a6f80;font-size:12px}
+.ns-doc-editor textarea{width:100%;min-height:380px;font-family:monospace}
+.ns-doc-editor .note-editor{border-color:#c3ced7}.ns-doc-editor .note-editable{background:#fff;color:#111;font-size:13px}
+.ns-doc-editor .note-editable table td,.ns-doc-editor .note-editable table th{border:1px solid #777;padding:4px}
+.ns-as{width:min(1150px,96vw)}
+.ns-as-patient{padding:10px 14px;border:1px solid #d6dee5;border-radius:8px;background:#f6f9fb}
+.ns-as-patient h3{margin:0 0 6px;font-size:14px;font-weight:700}
+.ns-as-patient dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 14px;margin:0}
+.ns-as-patient dt{font-size:11px;color:#5a6f80;text-transform:uppercase}.ns-as-patient dd{margin:0;font-size:13px;font-weight:600}
+.ns-as-patient small{display:block;margin-top:6px;color:#5a6f80;font-size:12px}
+.ns-as-list{margin:0;padding-left:26px;display:flex;flex-direction:column;gap:12px}
+.ns-as-list>li{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 22px;padding-bottom:10px;border-bottom:1px dashed #dde4ea;font-weight:700}
+.ns-as-list>li::marker{color:#5a6f80;font-size:13px}
+.ns-win .ns-as-num,.ns-win .ns-as-text{display:flex!important;flex-direction:column;gap:4px;margin:0!important;font-size:13px!important;font-weight:700!important;color:#24384a!important;text-transform:none!important;letter-spacing:0!important}
+.ns-as-num small{font-weight:500;color:#5a6f80}.ns-win .ns-as-num input{width:110px}
+.ns-win .ns-as-text{flex:1 1 300px}.ns-win .ns-as-text input{max-width:520px}
+.ns-as-bp{display:flex;align-items:center;gap:6px}.ns-win .ns-as-bp input{width:80px}
+.ns-as-choice{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
+.ns-as-choice legend{float:left;margin-right:16px;font-size:13px;font-weight:700;color:#24384a}
+.ns-win .ns-as-details{width:260px;margin-left:6px}
+.ns-as-pain{gap:10px}.ns-as-pain legend{width:100%;margin-bottom:6px}
+.ns-pain{display:flex;flex-direction:column;align-items:center;gap:2px;width:86px;padding:6px 2px;border:1px solid #e1e7ec;border-radius:8px;cursor:pointer;font-weight:700}
+.ns-pain svg{width:44px;height:44px}.ns-pain small{font-size:11px;font-weight:500;color:#5a6f80;text-align:center}
+.ns-pain:has(input:checked){border-color:var(--theme-secondary,#5aa9b5);background:#eef8f9}
+@media (max-width:760px){.ns-win-row{grid-template-columns:1fr}.ns-as-patient dl{grid-template-columns:1fr 1fr}}
+.ns-win input[type=radio]{width:16px!important;height:16px!important;min-width:16px!important;min-height:0!important;padding:0!important;margin:0!important;border-radius:50%!important;flex:0 0 16px;box-shadow:none!important}
+.ns-win .ns-radio{flex-direction:row!important}
+.ns-win .ns-as-num input,.ns-win .ns-as-list .ns-as-num input{width:110px!important}.ns-win .ns-as-bp input{width:80px!important}
+.ns-win .ns-as-details{width:260px!important}
+.ns-as-list{counter-reset:as;list-style:none;padding-left:0}
+.ns-as-list>li{counter-increment:as;position:relative;padding-left:34px}
+.ns-as-list>li::before{content:counter(as) '.';position:absolute;left:4px;top:4px;font-size:13px;color:#5a6f80;font-weight:700}
+.ns-pain input[type=radio]{margin-top:4px!important}
+.ns-win .ns-cd-swal label{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;margin:0!important;font-size:15px!important;font-weight:500!important;color:#24384a!important;text-transform:none!important;letter-spacing:0!important}
+.ns-win .ns-cd-swal textarea{width:100%!important;min-height:80px}
