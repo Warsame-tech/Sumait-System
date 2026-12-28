@@ -35,7 +35,8 @@ beforeEach(function () {
         'attending_doctor_id'=>$this->doctor->id,'department_id'=>$this->dept->id,'admission_type'=>'direct','admission_reason'=>'Existing admission','priority'=>'routine'], $this->patient->id);
     $group=Group::create(['name'=>'Nursing Test','is_active'=>true]);
     $this->nurse=User::create(['group_id'=>$group->id,'username'=>'nurse','password'=>'password','is_active'=>true]);
-    foreach(['dashboard','chart','requests'] as $page) Permission::create(['group_id'=>$group->id,'submenu_id'=>Submenu::where('route_name','nursing.'.$page.'.index')->value('id'),'can_view'=>true,'can_create'=>true,'can_edit'=>true]);
+    // One Nursing Dashboard grant covers charts, service requests and the daily activity sheet.
+    Permission::create(['group_id'=>$group->id,'submenu_id'=>Submenu::where('route_name','nursing.dashboard.index')->value('id'),'can_view'=>true,'can_create'=>true,'can_edit'=>true]);
     DB::table('nursing_room_access')->insert(['user_id'=>$this->nurse->id,'room_id'=>$this->room->id,'granted_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
     $this->workspace=app(NursingWorkspace::class);
     $this->procedure=DB::table('clinical_terms')->insertGetId(['kind'=>'procedure','name'=>'Existing procedure','name_key'=>'existing procedure','is_active'=>true,'created_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
@@ -44,13 +45,13 @@ beforeEach(function () {
 
 function nursingEntryInput(array $overrides=[]): array {return array_replace(['request_key'=>(string)Str::uuid(),'kind'=>'note','recorded_at'=>now()->toDateTimeString(),'notes'=>'Actual recorded nursing observation.'], $overrides);}
 function nursingRequestInput($t,array $overrides=[]):array {return array_replace(['request_key'=>(string)Str::uuid(),'doctor_id'=>$t->doctor->id,'items'=>[['kind'=>'procedure','id'=>$t->procedure]]],$overrides);}
-function nursingGrant($user,string $page,array $fields):void { Permission::where('group_id',$user->group_id)->where('submenu_id',Submenu::where('route_name','nursing.'.$page.'.index')->value('id'))->update($fields); }
+function nursingGrant($user,string $page,array $fields):void { $page=in_array($page,NursingAccess::DASHBOARD_PAGES,true)?'dashboard':$page; Permission::where('group_id',$user->group_id)->where('submenu_id',Submenu::where('route_name','nursing.'.$page.'.index')->value('id'))->update($fields); }
 
 test('nursing dashboard uses actual assigned beds and shows an admission chart in the existing theme',function(){
     $response=$this->get(route('nursing.dashboard.index'))->assertOk()->assertSee('Nursing Dashboard')->assertSee('NUR-TEST');
     expect($response->viewData('counts')->all())->toMatchArray(['occupied'=>1,'available'=>1]);
     $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('Existing Patient')->assertSee('Record Vitals')->assertSee('Admission Service Requests')->assertDontSee('Service Charges &amp; Amount Due',false);
-    $this->get(route('nursing.chart.index'))->assertOk();$this->get(route('nursing.requests.index'))->assertOk();
+    $this->get(route('nursing.chart.index'))->assertRedirect('/nursing');$this->get(route('nursing.requests.index'))->assertRedirect('/nursing');
     $this->get(route('nursing.dashboard.index',['search'=>'Existing Patient']))->assertOk()->assertSee('NUR-TEST');
     $board=$this->get(route('nursing.dashboard.index',['view'=>'beds','search'=>'NUR-TEST']))->assertOk();
     expect($board->viewData('visibleBeds'))->toHaveCount(1);
@@ -198,7 +199,7 @@ test('doctor transfer validates dependent doctors preserves original service own
 test('service request window shows all eight categories and sends new service masters through approval to the order queue',function(){
     (require database_path('migrations/2026_12_28_100000_add_ipd_service_masters.php'))->up();
     $ot=ClinicalTerm::create(['kind'=>'ot_procedure','name'=>'Appendectomy','code'=>'OT-1','name_key'=>'appendectomy','price'=>350,'is_active'=>true,'created_by'=>$this->admin->id]);
-    $this->get(route('nursing.requests.index'))->assertOk()->assertSee('data-service-request="'.$this->admission->id.'"',false)->assertSee('Select Service')->assertSee('Please Add Service.');
+    $this->get(route('nursing.dashboard.index'))->assertOk()->assertSee('data-service-request="'.$this->admission->id.'"',false)->assertSee('Select Service')->assertSee('Please Add Service.');
     $panel=$this->getJson(route('nursing.services.panel',$this->admission))->assertOk()->assertJsonPath('admission.number',$this->admission->admission_number)
         ->assertJsonPath('can_create',true)->assertJsonPath('can_approve',false)->assertJsonPath('doctors.0.id',$this->doctor->id);
     expect(collect($panel->json('groups'))->pluck('label')->all())->toBe(['Pathology','Radiology','OT Procedure','Bed Procedure','Package (IPD)','Other Charges','Doctors Visit / Consultation','Pharmacy']);
@@ -251,13 +252,13 @@ test('assigned doctors send services from the doctor dashboard window without ap
     expect($otherItem->fresh()->status)->toBe('cancelled')->and(JournalEntry::count())->toBe(0);
 });
 
-test('daily activity sheet opens from service requests, saves four timed readings per vital per day and refuses invalid or stale saves',function(){
+test('daily activity sheet opens from the nursing dashboard, saves four timed readings per vital per day and refuses invalid or stale saves',function(){
     (require database_path('migrations/2026_12_28_160000_create_nursing_activity_sheet.php'))->up();
-    // No menu item of its own: the sheet opens from Service Requests, next to the Service Request button.
+    // No menu item of its own: the sheet opens from the Nursing Dashboard, next to the Service Request button.
     (require database_path('migrations/2026_12_28_180000_move_activity_sheet_to_service_requests.php'))->up();
     expect(Submenu::where('route_name','nursing.activity.index')->exists())->toBeFalse();
-    $this->get('/nursing/daily-activity-sheet')->assertRedirect('/nursing/service-requests');
-    $this->get(route('nursing.requests.index'))->assertOk()->assertSeeInOrder(['data-service-request="'.$this->admission->id.'"','data-activity-sheet="'.$this->admission->id.'"'],false)->assertSee('data-activity-sheet="'.$this->admission->id.'"',false)->assertSee('Graph Between Time And Temperature',false);
+    $this->get('/nursing/daily-activity-sheet')->assertRedirect('/nursing');
+    $this->get(route('nursing.dashboard.index'))->assertOk()->assertSeeInOrder(['data-service-request="'.$this->admission->id.'"','data-activity-sheet="'.$this->admission->id.'"'],false)->assertSee('data-activity-sheet="'.$this->admission->id.'"',false)->assertSee('Graph Between Time And Temperature',false);
     $sheet=$this->getJson(route('nursing.activity.show',$this->admission))->assertOk()->assertJsonPath('date','2026-12-22')->assertJsonPath('can_save',true)
         ->assertJsonPath('min_date','2026-12-21')->assertJsonPath('readings.temperature.0',null)->json();
     $readings=['temperature'=>[['time'=>'06:00','value'=>98.6],['time'=>'10:30','value'=>99.4]],'blood_pressure'=>[['time'=>'06:00','value'=>80,'max'=>120]],'spo2'=>[null,null,['time'=>'08:00','value'=>97]]];
@@ -280,4 +281,22 @@ test('daily activity sheet opens from service requests, saves four timed reading
     expect(DB::table('nursing_activity_readings')->count())->toBe(0);
     DB::table('nursing_room_access')->where('user_id',$this->nurse->id)->delete();
     $this->getJson(route('nursing.activity.show',$this->admission))->assertForbidden();
+});
+
+test('patient charts and service requests menu grants merge into the nursing dashboard grant',function(){
+    $menu=Menu::where('name','Nursing')->value('id');
+    $chart=Submenu::create(['menu_id'=>$menu,'name'=>'Patient Charts','route_name'=>'nursing.chart.index','is_active'=>true]);
+    $requests=Submenu::create(['menu_id'=>$menu,'name'=>'Service Requests','route_name'=>'nursing.requests.index','is_active'=>true]);
+    $group=Group::create(['name'=>'Ward Supervisor','is_active'=>true]);
+    Permission::create(['group_id'=>$group->id,'submenu_id'=>$chart->id,'can_view'=>true,'can_edit'=>true]);
+    Permission::create(['group_id'=>$group->id,'submenu_id'=>$requests->id,'can_view'=>true,'can_create'=>true,'can_approve'=>true]);
+    Permission::where('group_id',$this->nurse->group_id)->update(['can_edit'=>false]);
+    Permission::create(['group_id'=>$this->nurse->group_id,'submenu_id'=>$chart->id,'can_view'=>true,'can_edit'=>true]);
+    (require database_path('migrations/2026_12_28_190000_merge_nursing_pages_into_dashboard.php'))->up();
+    expect(Submenu::whereIn('route_name',['nursing.chart.index','nursing.requests.index'])->exists())->toBeFalse();
+    $dash=Submenu::where('route_name','nursing.dashboard.index')->value('id');
+    expect(Permission::where('group_id',$group->id)->where('submenu_id',$dash)->sole()->only(['can_view','can_create','can_edit','can_approve']))->toEqual(['can_view'=>true,'can_create'=>true,'can_edit'=>true,'can_approve'=>true]);
+    expect(Permission::where('group_id',$this->nurse->group_id)->where('submenu_id',$dash)->sole()->can_edit)->toBeTrue();
+    $supervisor=User::create(['group_id'=>$group->id,'username'=>'ward-supervisor','password'=>'password','is_active'=>true]);
+    expect(app(NursingAccess::class)->can($supervisor,'requests','can_approve'))->toBeTrue()->and(app(NursingAccess::class)->can($supervisor,'chart','can_edit'))->toBeTrue();
 });

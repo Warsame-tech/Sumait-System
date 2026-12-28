@@ -17,7 +17,7 @@ class NursingController extends Controller
 
     public function index(Request $r)
     {
-        $this->access->authorize($r->user(), $r->route('workspace') ?? 'dashboard');
+        $this->access->authorize($r->user(), 'dashboard');
         $d = $r->validate(['room_id' => 'nullable|integer', 'room_type' => 'nullable|in:shared,double,vip', 'search' => 'nullable|string|max:100',
             'state' => 'nullable|in:all,available,occupied,discharge_notice,locked', 'view' => 'nullable|in:list,beds', 'per_page' => 'nullable|in:10,25,50,100']);
         $rooms = $this->access->rooms($r->user())->with(['beds.currentAssignment.admission.patient'])->orderBy('room_number')->get();
@@ -60,7 +60,7 @@ class NursingController extends Controller
                 $row['admission']?->admission_number.' '.$row['admission']?->patient?->uhid.' '.$row['admission']?->patient?->full_name), $needle));
         }
         $can = fn ($page, $ability = 'can_view') => $this->access->can($r->user(), $page, $ability);
-        $pageTitle = match ($r->route('workspace')) { 'chart' => 'Patient Charts', 'requests' => 'Service Requests', default => 'Nursing Dashboard' };
+        $pageTitle = 'Nursing Dashboard';
         $stores = $can('requests') ? app(ClinicalCatalog::class)->stores($r->user()) : collect();
         return view('nursing.dashboard', compact('rooms', 'cards', 'counts', 'admissions', 'noticeIds', 'visibleBeds', 'can', 'pageTitle', 'stores'));
     }

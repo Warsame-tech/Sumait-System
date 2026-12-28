@@ -7,8 +7,15 @@ use Illuminate\Support\Facades\DB;
 
 class NursingAccess
 {
+    /**
+     * Patient charts, Service Requests and the Daily Activity Sheet are all managed from the Nursing
+     * Dashboard, so the Nursing Dashboard permission row grants them (View / Create / Edit / Approve).
+     */
+    public const DASHBOARD_PAGES = ['dashboard', 'chart', 'requests'];
+
     public function can(User $user, string $page, string $ability = 'can_view'): bool
     {
+        $page = in_array($page, self::DASHBOARD_PAGES, true) ? 'dashboard' : $page;
         return app(PermissionService::class)->can($user, 'nursing.'.$page.'.index', $ability);
     }
 
