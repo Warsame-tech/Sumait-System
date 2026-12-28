@@ -1,4 +1,4 @@
-// Nursing Service Request window (Service Requests page and patient chart).
+// Service Request window (Nursing Service Requests page, patient chart and Doctor Dashboard).
 (() => {
     'use strict';
     const dialog = document.getElementById('nsServiceRequest');
@@ -222,7 +222,8 @@
             changed = true; requestKey = uuid();
             selected.clear(); list.querySelectorAll('.ns-sr-line').forEach((n) => n.remove());
             await loadPanel(panel.admission.id, false);
-            say(items.length + (items.length === 1 ? ' service' : ' services') + ' requested. ' + (panel.can_approve ? 'Approve them on the right to send to the service queues.' : 'They now wait for approval.'), 'ok');
+            const count = items.length + (items.length === 1 ? ' service' : ' services');
+            say(panel.auto_send ? count + ' sent to the service queues.' : count + ' requested. ' + (panel.can_approve ? 'Approve them on the right to send to the service queues.' : 'They now wait for approval.'), 'ok');
         } catch (error) { say(error.message, 'error'); }
         finally { busy = false; refreshState(); }
     });

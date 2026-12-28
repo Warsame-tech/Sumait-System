@@ -1387,6 +1387,13 @@ Route::middleware('auth')->prefix('clinical/consultations')->name('clinical.doct
     Route::post('/{consultation}/orders/{kind}', 'submit')->whereNumber('consultation')->name('submit');
     Route::post('/{consultation}/correction', 'correction')->whereNumber('consultation')->name('correction');
 });
+// Doctor Dashboard Service Request window; access is checked per admission (assigned doctor only).
+Route::middleware('auth')->prefix('clinical/inpatients')->name('clinical.doctor-inpatients.')->controller(\App\Http\Controllers\Clinical\DoctorInpatientController::class)->group(function () {
+    Route::get('/{admission}/service-panel', 'panel')->whereNumber('admission')->name('panel');
+    Route::get('/{admission}/catalog', 'catalog')->whereNumber('admission')->name('catalog');
+    Route::post('/{admission}/services', 'store')->whereNumber('admission')->name('store');
+    Route::post('/{admission}/services/{item}/review', 'review')->whereNumber(['admission', 'item'])->name('review');
+});
 Route::middleware('auth')->prefix('management/clinical-masters')->name('management.clinical-masters.')
     ->controller(\App\Http\Controllers\ClinicalMasterController::class)->group(function () {
         Route::get('/', 'index')->name('index');

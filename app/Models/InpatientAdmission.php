@@ -55,4 +55,10 @@ class InpatientAdmission extends InpatientRecord
     {
         return $this->hasOne(InpatientBedAssignment::class)->latestOfMany();
     }
+
+    /** Requested services (nurse or doctor Service Requests) for this admission. */
+    public function serviceItems()
+    {
+        return $this->hasManyThrough(NursingServiceItem::class, NursingServiceRequest::class, 'inpatient_admission_id', 'nursing_service_request_id');
+    }
 }

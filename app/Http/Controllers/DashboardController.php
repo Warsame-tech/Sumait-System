@@ -242,6 +242,15 @@ class DashboardController extends Controller
                         $doctor,
                         $selectedDate
                     );
+
+                // Admitted patients under this doctor, for the Service Request window (only where the inpatient module is installed).
+                $data['inpatients'] = !\Illuminate\Support\Facades\Schema::hasTable('nursing_service_items') ? collect()
+                    : app(\App\Services\Clinical\DoctorInpatientAccess::class)->admissions($doctor)
+                    ->with(['patient', 'currentBedAssignment.room', 'currentBedAssignment.bed'])
+                    ->withCount(['serviceItems as awaiting_count' => fn ($q) => $q->where('nursing_service_items.status', 'requested')
+                        ->where('nursing_service_requests.doctor_id', $doctor->id)])
+                    ->latest('admission_date')->limit(100)->get();
+                $data['stores'] = $data['inpatients']->isEmpty() ? collect() : app(\App\Services\Clinical\ClinicalCatalog::class)->stores($user);
             }
 
             if ($code === 'administration') {

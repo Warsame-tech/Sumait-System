@@ -216,3 +216,37 @@ test('service request window shows all eight categories and sends new service ma
     expect(ClinicalOrder::QUEUES['procedure'])->toContain('ot_procedure');
     $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('IPD-OTP-')->assertSee('OT Procedure');
 });
+test('assigned doctors send services from the doctor dashboard window without approval and review only requests addressed to them',function(){
+    (require database_path('migrations/2026_12_28_100000_add_ipd_service_masters.php'))->up();
+    $this->mock(\App\Services\DashboardAccessService::class,function($m){ $m->shouldReceive('isActiveUser')->andReturn(true); $m->shouldReceive('canAccess')->andReturn(true); });
+    $visit=ClinicalTerm::create(['kind'=>'doctor_visit','name'=>'Ward round','code'=>'DV-1','name_key'=>'ward round','price'=>10,'is_active'=>true,'created_by'=>$this->admin->id]);
+    $doctorUser=User::create(['employee_id'=>$this->doctor->employee_id,'group_id'=>$this->nurse->group_id,'username'=>'ward-doctor','password'=>'password','is_active'=>true]);
+    $otherEmployee=Employee::create(['employee_no'=>'NUR-DOC3','first_name'=>'Other','last_name'=>'Doctor','sex'=>'male','phone'=>'0','employment_status'=>'active','department_id'=>$this->dept->id,'job_type_id'=>1,'job_function_id'=>1,'branch_id'=>1,'designation_id'=>1]);
+    $other=Doctor::create(['employee_id'=>$otherEmployee->id,'consultation_fee'=>0,'is_active'=>true]);
+    $otherUser=User::create(['employee_id'=>$otherEmployee->id,'group_id'=>$this->nurse->group_id,'username'=>'other-doctor','password'=>'password','is_active'=>true]);
+    $nurseItem=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this))->items()->sole();
+    // An unassigned doctor and a user without a doctor record see nothing.
+    $this->actingAs($otherUser)->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertForbidden();
+    $this->postJson(route('clinical.doctor-inpatients.store',$this->admission),['request_key'=>(string)Str::uuid(),'items'=>[['kind'=>'doctor_visit','id'=>$visit->id]]])->assertForbidden();
+    $this->actingAs($this->nurse)->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertForbidden();
+    $panel=$this->actingAs($doctorUser)->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertOk()
+        ->assertJsonPath('auto_send',true)->assertJsonPath('can_create',true)->assertJsonPath('doctors.0.id',$this->doctor->id)->assertJsonCount(1,'doctors');
+    expect(collect($panel->json('groups'))->firstWhere('kind','procedure')['items'][0]['review_url'])->toBe(route('clinical.doctor-inpatients.review',[$this->admission,$nurseItem]));
+    $this->getJson(route('clinical.doctor-inpatients.catalog',$this->admission).'?kind=doctor_visit&search=ward')->assertOk()->assertJsonPath('0.id',$visit->id);
+    // The doctor_id sent by the browser is ignored: the signed-in doctor orders for themself.
+    $this->postJson(route('clinical.doctor-inpatients.store',$this->admission),['request_key'=>(string)Str::uuid(),'doctor_id'=>$other->id,'items'=>[['kind'=>'doctor_visit','id'=>$visit->id]]])
+        ->assertOk()->assertJsonPath('message','Sent to the service queues.');
+    $order=ClinicalOrder::where('kind','doctor_visit')->sole();
+    expect($order->doctor_id)->toBe($this->doctor->id)->and($order->reference)->toStartWith('IPD-DRV-')->and($order->submitted_by)->toBe($doctorUser->id)
+        ->and(NursingServiceItem::where('clinical_order_id',$order->id)->sole()->status)->toBe('approved');
+    $this->postJson(route('clinical.doctor-inpatients.review',[$this->admission,$nurseItem]),['version'=>1,'decision'=>'approve'])->assertOk();
+    expect($nurseItem->fresh()->status)->toBe('approved')->and($nurseItem->fresh()->order->reference)->toStartWith('IPD-PRO-');
+    // A nurse request naming the second doctor is not this doctor's to review.
+    $this->admission->update(['secondary_doctor_id'=>$other->id]);
+    $otherItem=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this,['doctor_id'=>$other->id,'items'=>[['kind'=>'doctor_visit','id'=>$visit->id]]]))->items()->sole();
+    $panel=$this->actingAs($doctorUser)->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertOk();
+    expect(collect(collect($panel->json('groups'))->firstWhere('kind','doctor_visit')['items'])->firstWhere('id',$otherItem->id)['review_url'])->toBeNull();
+    $this->postJson(route('clinical.doctor-inpatients.review',[$this->admission,$otherItem]),['version'=>1,'decision'=>'approve'])->assertForbidden();
+    $this->actingAs($otherUser)->postJson(route('clinical.doctor-inpatients.review',[$this->admission,$otherItem]),['version'=>1,'decision'=>'cancel','reason'=>'Not needed today'])->assertOk();
+    expect($otherItem->fresh()->status)->toBe('cancelled')->and(JournalEntry::count())->toBe(0);
+});

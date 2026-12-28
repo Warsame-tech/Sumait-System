@@ -5,7 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{Bed, ClinicalOrder, Department, Doctor, InpatientAdmission, NursingEntry, NursingServiceItem, NursingServiceRequest, Room, User};
 use App\Services\Clinical\ClinicalCatalog;
 use App\Services\Inpatient\{AdmissionService, AdmissionStaySummary, InpatientDirectory};
-use App\Services\Nursing\{NursingAccess, NursingWorkspace};
+use App\Services\Nursing\{NursingAccess, NursingWorkspace, ServicePanel};
 use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -104,32 +104,12 @@ class NursingController extends Controller
     {
         $this->access->authorize($r->user(), 'requests');
         $this->access->admission($r->user(), $admission);
-        $admission->load(['patient', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
-        $doctorIds = array_filter([$admission->attending_doctor_id, $admission->secondary_doctor_id, $admission->intake_details['third_doctor_id'] ?? null]);
-        $doctors = Doctor::whereIn('id', $doctorIds)->where('is_active', true)->whereHas('employee', fn ($q) => $q->active())->with('employee')->get()
-            ->sortBy(fn ($d) => array_search($d->id, $doctorIds))->values()->map(fn ($d) => ['id' => $d->id, 'name' => $d->employee->full_name]);
-        $active = $admission->status === 'active';
-        $canApprove = $active && $this->access->can($r->user(), 'requests', 'can_approve');
-        $items = NursingServiceItem::whereHas('request', fn ($q) => $q->where('inpatient_admission_id', $admission->id))
-            ->with(['request.doctor.employee', 'request.author', 'order', 'reviewer'])->latest('id')->limit(500)->get();
-        $groups = collect(NursingWorkspace::KINDS)->map(fn ($label, $kind) => ['kind' => $kind, 'label' => $label,
-            'items' => $items->where('kind', $kind)->values()->map(fn ($item) => [
-                'id' => $item->id, 'text' => $item->details['text'] ?? '', 'code' => $item->details['code'] ?? null,
-                'price' => $item->details['price'] ?? null, 'status' => $item->status, 'version' => $item->version,
-                'requested_at' => $item->created_at->format('d M Y H:i'), 'requested_by' => $item->request->author?->name,
-                'doctor' => $item->request->doctor?->employee?->full_name, 'notes' => $item->details['request_notes'] ?? '',
-                'prescription' => $kind === 'prescription' ? trim(($item->details['quantity'] ?? '').' · '.($item->details['days'] ?? '').' days · '.($item->details['instructions'] ?? '').' · '.($item->details['store'] ?? ''), ' ·') : null,
-                'reviewed' => $item->reviewer ? $item->reviewer->name.' · '.$item->reviewed_at->format('d M Y H:i') : null, 'review_reason' => $item->review_reason,
-                'order' => $item->order?->reference, 'order_status' => $item->order?->status,
-                'review_url' => $canApprove && $item->status === 'requested' ? route('nursing.services.review', [$admission, $item]) : null,
-            ])->all()])->values();
-        return response()->json([
-            'admission' => ['id' => $admission->id, 'number' => $admission->admission_number, 'patient' => $admission->patient->full_name, 'uhid' => $admission->patient->uhid,
-                'bed' => trim('Room '.($admission->currentBedAssignment?->room?->room_number ?? '—').' · Bed '.($admission->currentBedAssignment?->bed?->bed_number ?? '—')), 'active' => $active],
-            'doctors' => $doctors, 'groups' => $groups,
-            'can_create' => $active && $this->access->can($r->user(), 'requests', 'can_create'), 'can_approve' => $canApprove,
-            'urls' => ['catalog' => route('nursing.catalog', $admission), 'store' => route('nursing.services.store', $admission), 'chart' => route('nursing.chart.show', $admission)],
-        ]);
+        $canApprove = $admission->status === 'active' && $this->access->can($r->user(), 'requests', 'can_approve');
+        return response()->json(app(ServicePanel::class)->build($admission, ServicePanel::doctorIds($admission),
+            $this->access->can($r->user(), 'requests', 'can_create'),
+            fn ($item) => $canApprove ? route('nursing.services.review', [$admission, $item]) : null,
+            ['catalog' => route('nursing.catalog', $admission), 'store' => route('nursing.services.store', $admission), 'chart' => route('nursing.chart.show', $admission)],
+            ['can_approve' => $canApprove]));
     }
 
     private function mutation(Request $r, callable $work)

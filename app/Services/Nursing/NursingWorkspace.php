@@ -21,11 +21,13 @@ class NursingWorkspace
     }
 
     // Same patient/admission lock order as service submission and admission creation.
-    private function locked(User $user, InpatientAdmission $hint): InpatientAdmission
+    // A doctor is checked by assignment to the admission instead of nursing room access.
+    private function locked(User $user, InpatientAdmission $hint, ?Doctor $asDoctor = null): InpatientAdmission
     {
         Patient::whereKey($hint->patient_id)->lockForUpdate()->firstOrFail();
         $admission = InpatientAdmission::whereKey($hint->id)->lockForUpdate()->firstOrFail();
-        $this->access->admission($user, $admission, true);
+        if ($asDoctor) app(\App\Services\Clinical\DoctorInpatientAccess::class)->admission($asDoctor, $admission, true);
+        else $this->access->admission($user, $admission, true);
         return $admission;
     }
 
@@ -64,17 +66,19 @@ class NursingWorkspace
         }, 3);
     }
 
-    public function request(User $user, InpatientAdmission $hint, array $input): NursingServiceRequest
+    /** With $asDoctor the doctor orders for themself: the request names them and is approved and sent at once. */
+    public function request(User $user, InpatientAdmission $hint, array $input, ?Doctor $asDoctor = null): NursingServiceRequest
     {
-        $this->access->authorize($user, 'requests', 'can_create');
+        if ($asDoctor) $input['doctor_id'] = $asDoctor->id;
+        else $this->access->authorize($user, 'requests', 'can_create');
         $d = Validator::make($input, ['request_key' => 'required|uuid', 'doctor_id' => 'required|integer|exists:doctors,id', 'items' => 'required|array|min:1|max:50',
             'items.*.kind' => 'required|in:'.implode(',', array_keys(self::KINDS)), 'items.*.id' => 'required|integer|min:1', 'items.*.store_id' => 'nullable|integer',
             'items.*.dose' => 'nullable|numeric|gt:0', 'items.*.dose_unit' => 'nullable|string|max:100', 'items.*.route' => 'nullable|string|max:100',
             'items.*.frequency' => 'nullable|string|max:60', 'items.*.days' => 'nullable|numeric|gt:0|max:1000000', 'items.*.quantity' => 'nullable|numeric|gt:0|max:1000000',
             'items.*.instructions' => 'nullable|string|max:1000', 'items.*.notes' => 'nullable|string|max:2000',
         ])->validate();
-        return DB::transaction(function () use ($user, $hint, $d) {
-            $a = $this->locked($user, $hint);
+        return DB::transaction(function () use ($user, $hint, $d, $asDoctor) {
+            $a = $this->locked($user, $hint, $asDoctor);
             $hash = hash('sha256', json_encode([$d['doctor_id'], $d['items']], JSON_THROW_ON_ERROR));
             if ($prior = NursingServiceRequest::where('request_key', $d['request_key'])->first()) {
                 abort_unless($prior->inpatient_admission_id === $a->id && $prior->requested_by === $user->id && $prior->payload_hash === $hash, 409, 'This request key was already used.');
@@ -96,7 +100,8 @@ class NursingWorkspace
                 $details['request_notes'] = $line['notes'] ?? '';
                 $request->items()->create(['kind' => $line['kind'], 'service_id' => $line['id'], 'details' => $details]);
             }
-            $this->audit($user, 'services_requested', $request, ['admission_id' => $a->id, 'item_count' => count($d['items']), 'doctor_id' => $d['doctor_id']]);
+            $this->audit($user, 'services_requested', $request, ['admission_id' => $a->id, 'item_count' => count($d['items']), 'doctor_id' => $d['doctor_id'], 'by_doctor' => (bool) $asDoctor]);
+            if ($asDoctor) foreach ($request->items()->get() as $item) $this->decide($user, $a, $item, 'approve', null);
             return $request;
         }, 3);
     }
@@ -107,43 +112,51 @@ class NursingWorkspace
         return Doctor::whereKey($id)->where('is_active', true)->whereHas('employee', fn ($q) => $q->active())->firstOrFail();
     }
 
-    public function review(User $user, InpatientAdmission $hint, NursingServiceItem $item, array $input): NursingServiceItem
+    /** With $asDoctor only requests that name that doctor can be reviewed, without the nursing approve permission. */
+    public function review(User $user, InpatientAdmission $hint, NursingServiceItem $item, array $input, ?Doctor $asDoctor = null): NursingServiceItem
     {
-        $this->access->authorize($user, 'requests', 'can_approve');
+        if (!$asDoctor) $this->access->authorize($user, 'requests', 'can_approve');
         $d = Validator::make($input, ['version' => 'required|integer|min:1', 'decision' => 'required|in:approve,cancel', 'reason' => 'required_if:decision,cancel|nullable|string|min:3|max:2000'])->validate();
-        return DB::transaction(function () use ($user, $hint, $item, $d) {
-            $a = $this->locked($user, $hint);
+        return DB::transaction(function () use ($user, $hint, $item, $d, $asDoctor) {
+            $a = $this->locked($user, $hint, $asDoctor);
             $item = NursingServiceItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
-            $request = $item->request;
-            abort_unless($request->inpatient_admission_id === $a->id, 404);
+            abort_unless($item->request->inpatient_admission_id === $a->id, 404);
+            abort_if($asDoctor && (int) $item->request->doctor_id !== $asDoctor->id, 403, 'This request is addressed to another doctor.');
             if ($item->status === 'approved' && $d['decision'] === 'approve') return $item;
             abort_if($item->version !== (int) $d['version'], 409, 'Request changed. Reload before reviewing.');
-            abort_unless($item->status === 'requested', 422, 'This request has already been reviewed.');
-            $doctor = $d['decision'] === 'approve' ? $this->orderingDoctor($a, $request->doctor_id) : null;
+            return $this->decide($user, $a, $item, $d['decision'], $d['reason'] ?? null);
+        }, 3);
+    }
+
+    /** Approve (create the clinical order) or cancel one requested item. Runs inside the caller's locked transaction. */
+    private function decide(User $user, InpatientAdmission $a, NursingServiceItem $item, string $decision, ?string $reason): NursingServiceItem
+    {
+        $request = $item->request;
+        abort_unless($item->status === 'requested', 422, 'This request has already been reviewed.');
+        $order = null;
+        if ($decision === 'approve') {
+            $doctor = $this->orderingDoctor($a, $request->doctor_id);
             // Medication orders require the assigned prescriber's signed-in account.
-            if ($d['decision'] === 'approve' && $item->kind === 'prescription') {
+            if ($item->kind === 'prescription') {
                 abort_unless((int) $user->employee_id === (int) $doctor->employee_id, 403, 'The assigned prescribing doctor must sign in to approve this medication request.');
             }
-            $order = null;
-            if ($d['decision'] === 'approve') {
-                // Revalidate availability in existing masters, preserving the requested snapshot.
-                app(ClinicalCatalog::class)->resolve($user, $item->kind, ['id' => $item->service_id] + $item->details);
-                $order = ClinicalOrder::where('inpatient_admission_id', $a->id)->where('kind', $item->kind)->where('selection_key', (string) $item->service_id)
-                    ->whereIn('status', ['pending', 'processing'])->lockForUpdate()->first();
-                if ($order) {
-                    abort_unless($order->doctor_id === $request->doctor_id && $order->details == $item->details, 422, 'An outstanding order already exists for this service. Review it before sending another.');
-                } else {
-                    $order = ClinicalOrder::create(['consultation_id' => null, 'inpatient_admission_id' => $a->id, 'patient_id' => $a->patient_id,
-                        'doctor_id' => $request->doctor_id, 'kind' => $item->kind, 'selection_key' => (string) $item->service_id,
-                        'details' => $item->details, 'submitted_by' => $user->id, 'status' => 'pending']);
-                    $order->update(['reference' => 'IPD-'.ClinicalOrder::prefix($item->kind).'-'.now()->format('Y').'-'.str_pad($order->id, 8, '0', STR_PAD_LEFT)]);
-                }
+            // Revalidate availability in existing masters, preserving the requested snapshot.
+            app(ClinicalCatalog::class)->resolve($user, $item->kind, ['id' => $item->service_id] + $item->details);
+            $order = ClinicalOrder::where('inpatient_admission_id', $a->id)->where('kind', $item->kind)->where('selection_key', (string) $item->service_id)
+                ->whereIn('status', ['pending', 'processing'])->lockForUpdate()->first();
+            if ($order) {
+                abort_unless($order->doctor_id === $request->doctor_id && $order->details == $item->details, 422, 'An outstanding order already exists for this service. Review it before sending another.');
+            } else {
+                $order = ClinicalOrder::create(['consultation_id' => null, 'inpatient_admission_id' => $a->id, 'patient_id' => $a->patient_id,
+                    'doctor_id' => $request->doctor_id, 'kind' => $item->kind, 'selection_key' => (string) $item->service_id,
+                    'details' => $item->details, 'submitted_by' => $user->id, 'status' => 'pending']);
+                $order->update(['reference' => 'IPD-'.ClinicalOrder::prefix($item->kind).'-'.now()->format('Y').'-'.str_pad($order->id, 8, '0', STR_PAD_LEFT)]);
             }
-            $item->update(['status' => $order ? 'approved' : 'cancelled', 'clinical_order_id' => $order?->id, 'reviewed_by' => $user->id,
-                'reviewed_at' => now(), 'review_reason' => $d['reason'] ?? null, 'version' => $item->version + 1]);
-            $this->audit($user, 'service_'.$item->status, $item, ['admission_id' => $a->id, 'clinical_order_id' => $order?->id, 'reason' => $d['reason'] ?? null]);
-            return $item;
-        }, 3);
+        }
+        $item->update(['status' => $order ? 'approved' : 'cancelled', 'clinical_order_id' => $order?->id, 'reviewed_by' => $user->id,
+            'reviewed_at' => now(), 'review_reason' => $reason, 'version' => $item->version + 1]);
+        $this->audit($user, 'service_'.$item->status, $item, ['admission_id' => $a->id, 'clinical_order_id' => $order?->id, 'reason' => $reason]);
+        return $item;
     }
 
     public function notice(User $user, InpatientAdmission $hint, array $input): void

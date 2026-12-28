@@ -1,6 +1,7 @@
-{{-- Service Request window: left = new request (service, station, search, selected list); right = this admission's services by category. --}}
+{{-- Service Request window: left = new request (service, station, search, selected list); right = this admission's services by category.
+     Used by Nursing and the Doctor Dashboard: $panelUrl is the panel address with admission id 0. --}}
 <dialog class="ns-sr" id="nsServiceRequest" aria-labelledby="nsSrTitle"
-    data-panel="{{ route('nursing.services.panel', 0) }}" data-reload-on-change="{{ $reloadOnChange ?? false ? '1' : '0' }}">
+    data-panel="{{ $panelUrl ?? route('nursing.services.panel', 0) }}" data-reload-on-change="{{ $reloadOnChange ?? false ? '1' : '0' }}">
     <header class="ns-sr-head"><h2 id="nsSrTitle">Service Request</h2><button type="button" data-sr-close aria-label="Close service request">×</button></header>
     <div class="ns-sr-patient" id="nsSrPatient">
         <div><span>Admission</span><strong data-sr-field="number">—</strong></div>
@@ -31,7 +32,7 @@
             <div class="ns-sr-list" id="nsSrList" aria-live="polite">
                 <p class="ns-sr-empty" id="nsSrEmpty"><b>!</b> Please Add Service.</p>
             </div>
-            <p class="ns-sr-note" id="nsSrMedNote" hidden>Pharmacy requests stay unsent until the assigned doctor signs in and approves them.</p>
+            <p class="ns-sr-note" id="nsSrMedNote" hidden>{{ $medNote ?? 'Pharmacy requests stay unsent until the assigned doctor signs in and approves them.' }}</p>
         </section>
         <section class="ns-sr-right" id="nsSrGroups" aria-label="Requested services by category">
             @foreach(\App\Services\Nursing\NursingWorkspace::KINDS as $key => $label)
