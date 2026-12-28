@@ -1394,7 +1394,7 @@ Route::middleware('auth')->prefix('management/clinical-masters')->name('manageme
         Route::put('/{term}', 'save')->whereNumber('term')->name('update');
         Route::patch('/{term}/status', 'status')->whereNumber('term')->name('status');
     });
-foreach (array_keys(\App\Models\ClinicalTerm::KINDS) as $masterKind) {
+foreach (array_keys(\App\Models\ClinicalTerm::masterKinds()) as $masterKind) {
     Route::get('/clinical/masters/'.str_replace('_', '-', $masterKind), function () use ($masterKind) {
         return view('management.clinical-masters.index', ['masterKind' => $masterKind]);
     })->middleware(['auth','permission:clinical.masters.'.$masterKind.',can_view'])->name('clinical.masters.'.$masterKind);

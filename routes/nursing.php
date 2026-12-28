@@ -11,6 +11,7 @@ Route::middleware('auth')->prefix('nursing')->name('nursing.')->controller(Nursi
     Route::get('/service-requests', 'index')->defaults('workspace', 'requests')->name('requests.index');
     Route::get('/admissions/{admission}', 'chart')->whereNumber('admission')->name('chart.show');
     Route::get('/admissions/{admission}/catalog', 'catalog')->whereNumber('admission')->name('catalog');
+    Route::get('/admissions/{admission}/service-panel', 'servicePanel')->whereNumber('admission')->name('services.panel');
     Route::post('/admissions/{admission}/entries', 'entry')->whereNumber('admission')->name('entries.store');
     Route::post('/admissions/{admission}/services', 'services')->whereNumber('admission')->name('services.store');
     Route::post('/admissions/{admission}/services/{item}/review', 'review')->whereNumber(['admission', 'item'])->name('services.review');

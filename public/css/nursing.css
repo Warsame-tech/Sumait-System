@@ -2,3 +2,72 @@
 @media(max-width:900px){.ns-page{padding:16px}.ns-patient,.ns-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ns-two-col,.ns-service-body{grid-template-columns:1fr}.ns-vital-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ns-table{min-width:790px}.ns-service-body{max-height:64vh}.ns-heading{align-items:start}.ns-heading h1{font-size:22px}}
 @media(max-width:540px){.ns-heading{flex-direction:column}.ns-patient,.ns-form-grid,.ns-detail-grid{grid-template-columns:1fr}.ns-ward-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ns-ward-title{display:block}.ns-ward-title h2{font-size:14px}.ns-mini-counts{flex-direction:column;text-align:center}.ns-vital-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ns-form-footer{align-items:start;flex-direction:column}.ns-dialog form>footer{flex-wrap:wrap}.ns-dialog form>footer small{width:100%;max-width:none}}
 @media print{body{background:#fff!important}body aside,body nav:not(.ns-chart-nav),body>div>header,.ns-heading .ns-actions,.ns-chart-nav,.ns-no-print,.ns-pagination,.ns-dialog{display:none!important}.ns-page{padding:0;max-width:none;font-size:11px}.ns-card{box-shadow:none;border:1px solid #cbd5e1;padding:12px;break-inside:auto}.ns-table{min-width:0;font-size:10px}.ns-table th,.ns-table td{padding:7px}.ns-patient{grid-template-columns:repeat(4,1fr)}.ns-scroll{overflow:visible}main{margin:0!important}.ns-entry{break-inside:avoid}.ns-request[open]{display:block}details:not([open]){display:none}}
+
+/* Service Request window */
+.ns-sr{position:fixed;inset:0;margin:auto;height:fit-content;width:min(1180px,96vw);max-height:94vh;padding:0;border:0;border-radius:6px;box-shadow:0 24px 70px #0f2a4466;color:#24384a;font-size:14px;overflow:hidden}
+.ns-sr[open]{display:flex;flex-direction:column}
+.ns-sr::backdrop{background:#10253b80}
+.ns-sr [hidden]{display:none!important}
+.ns-sr-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--theme-secondary,#5aa9b5);color:var(--theme-secondary-text,#fff)}
+.ns-sr-head h2{font-size:17px;font-weight:700;margin:0}
+.ns-sr-head button{background:none;border:0;color:inherit;font-size:24px;line-height:1;cursor:pointer;opacity:.85}
+.ns-sr-patient{display:grid;grid-template-columns:1fr 1.4fr 1fr 1.3fr;gap:14px;align-items:end;padding:12px 20px;border-bottom:1px solid #e3e9ef;background:#fafcfd}
+.ns-sr-patient span{display:block;font-size:11px;color:#6b8193;text-transform:uppercase;letter-spacing:.04em}
+.ns-sr-patient strong{font-size:13px;font-weight:650}
+.ns-sr-patient label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:#6b8193;text-transform:uppercase;letter-spacing:.04em}
+.ns-sr select,.ns-sr input{width:100%;min-height:34px;padding:6px 10px;border:1px solid #c7d2dc;border-radius:17px;background:#fff;color:#22384b;font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;box-sizing:border-box}
+.ns-sr select:disabled,.ns-sr input:disabled{background:#f3f5f7;color:#8a9aa8}
+.ns-sr-body{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px 20px;min-height:0;flex:1;overflow:hidden}
+.ns-sr-left,.ns-sr-right{border:1px solid #d9e0e6;border-radius:4px;min-height:400px;max-height:58vh;display:flex;flex-direction:column}
+.ns-sr-left{background:#fff}
+.ns-sr-toolbar{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;padding:8px;background:#f2f3f4;border-bottom:1px solid #e1e5e9}
+.ns-sr-search{position:relative;display:flex;margin:0 8px 8px;padding-top:8px;background:#f2f3f4;margin:0;padding:0 8px 8px}
+.ns-sr-search input{border-radius:17px 0 0 17px;border-right:0}
+.ns-sr-search button{width:48px;border:1px solid #c7d2dc;border-radius:0 17px 17px 0;background:#fff;color:#33495c;cursor:pointer;display:grid;place-items:center}
+.ns-sr-search button:disabled{background:#f3f5f7;color:#9aa8b4;cursor:not-allowed}
+.ns-sr-results{position:absolute;left:8px;right:8px;top:calc(100% - 4px);z-index:5;max-height:260px;overflow:auto;background:#fff;border:1px solid #c7d2dc;border-radius:6px;box-shadow:0 10px 26px #12304a2b;padding:4px}
+.ns-sr-result{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;padding:8px 10px;border:0;border-radius:4px;background:none;cursor:pointer;font-size:13px;color:#1f3447}
+.ns-sr-result:hover,.ns-sr-result:focus{background:#eef6f8;outline:none}
+.ns-sr-result small{color:#5f7b8c;white-space:nowrap}
+.ns-sr-hint{padding:10px;color:#6a7f8f;font-size:13px;margin:0}
+.ns-sr-list{flex:1;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:8px;border-top:1px solid #e1e5e9}
+.ns-sr-empty{margin:0;padding:8px 10px;background:#d9edf7;border:1px solid #bce0ef;border-radius:3px;color:#31708f;font-size:13px}
+.ns-sr-empty b{margin-right:4px}
+.ns-sr-line{border:1px solid #dbe4ec;border-left:3px solid var(--theme-secondary,#5aa9b5);border-radius:4px;padding:9px 10px;background:#fbfdfe}
+.ns-sr-line header{display:flex;justify-content:space-between;gap:8px}
+.ns-sr-line header div{display:flex;flex-direction:column;gap:2px}
+.ns-sr-line small{color:#617a8c;font-size:12px}
+.ns-sr-badge{align-self:flex-start;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#3c6f86;background:#e6f2f6;border-radius:3px;padding:1px 6px}
+.ns-sr-price{font-weight:600;color:#2d6a4f!important}
+.ns-sr-remove{border:0;background:none;color:#b0384c;font-size:20px;line-height:1;cursor:pointer;align-self:flex-start}
+.ns-sr-field{display:flex;flex-direction:column;gap:3px;margin-top:7px;font-size:11px;font-weight:600;color:#5d7486}
+.ns-sr-field input{border-radius:5px;min-height:32px}
+.ns-sr-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+.ns-sr-note{margin:0;padding:8px 10px;font-size:12px;color:#7e5319;background:#fffbeb;border-top:1px solid #f2d89b}
+.ns-sr-right{overflow:auto;padding:4px;gap:4px;background:#fff;box-shadow:inset -6px 0 0 #f0f2f4}
+.ns-sr-group{border:1px solid #dcdfe2;border-radius:2px;background:#f4f4f4}
+.ns-sr-group>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:6px 8px;font-weight:700;font-size:14px;color:#333;cursor:pointer}
+.ns-sr-group>summary::-webkit-details-marker{display:none}
+.ns-sr-count{min-width:22px;text-align:center;font-size:11px;font-weight:700;color:#6c7c88;background:#e5e8eb;border-radius:10px;padding:1px 7px}
+.ns-sr-has .ns-sr-count{background:var(--theme-secondary,#5aa9b5);color:#fff}
+.ns-sr-items{background:#fff;border-top:1px solid #e1e4e7;padding:6px;display:flex;flex-direction:column;gap:6px}
+.ns-sr-none{margin:0;padding:6px;color:#8494a1;font-size:12px}
+.ns-sr-item{border:1px solid #e3e9ee;border-radius:4px;padding:7px 9px;display:flex;flex-direction:column;gap:2px}
+.ns-sr-item small{color:#647d8f;font-size:12px}
+.ns-sr-item-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ns-sr-status{font-size:11px;font-weight:700;border-radius:3px;padding:2px 7px;white-space:nowrap;background:#eef2f5;color:#4b6478}
+.ns-sr-requested{background:#fff6e0;color:#8a5a00}.ns-sr-approved{background:#e7f6ec;color:#1f7a3f}.ns-sr-cancelled{background:#fdecee;color:#a3293d}
+.ns-sr-order{color:#2c6d8c!important;font-weight:600}
+.ns-sr-actions{display:flex;gap:6px;margin-top:5px}
+.ns-sr-primary{padding:7px 14px;border:0;border-radius:3px;background:var(--theme-secondary,#5aa9b5);color:var(--theme-secondary-text,#fff);font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
+.ns-sr-primary:disabled{opacity:.55;cursor:not-allowed}
+.ns-sr-ghost{padding:7px 12px;border:1px solid #d3dbe2;border-radius:3px;background:#fff;color:#a3293d;font-weight:600;font-size:12px;cursor:pointer}
+.ns-sr-small{padding:5px 10px;font-size:12px}
+.ns-sr-foot{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 20px;border-top:1px solid #e3e8ec}
+.ns-sr-foot small{margin-right:auto;font-size:13px;color:#4f6577}
+.ns-sr-foot small[data-kind=ok]{color:#1f7a3f}.ns-sr-foot small[data-kind=error]{color:#b0293f}.ns-sr-foot small[data-kind=warn]{color:#8a5a00}
+.ns-sr-readonly .ns-sr-toolbar,.ns-sr-readonly .ns-sr-search{opacity:.6}
+@media(max-width:900px){.ns-sr-body{grid-template-columns:1fr;overflow:auto}.ns-sr-left,.ns-sr-right{max-height:none;min-height:240px}.ns-sr-patient{grid-template-columns:1fr 1fr}}
+@media(max-width:540px){.ns-sr-toolbar{grid-template-columns:1fr}.ns-sr-patient{grid-template-columns:1fr}}
+@media print{.ns-sr{display:none!important}}
+.ns-row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ns-link-button{background:none;border:0;padding:0;cursor:pointer;font-size:13px}

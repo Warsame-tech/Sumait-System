@@ -70,6 +70,33 @@ class ClinicalSampleDataSeeder extends Seeder
                 $count['clinical_terms:diagnosis'] = ($count['clinical_terms:diagnosis'] ?? 0) + 1;
             }
 
+            // ---- Inpatient service masters requested from Nursing → Service Requests (SAMPLE prices, USD)
+            $services = [
+                'procedure' => [['BP-001', 'Wound dressing (simple)', 'Nursing', 5], ['BP-002', 'Wound dressing (complex)', 'Nursing', 10], ['BP-003', 'Suturing of minor wound', 'Minor procedure', 15],
+                    ['BP-004', 'IV cannula insertion', 'Nursing', 3], ['BP-005', 'Urinary catheterization', 'Nursing', 8], ['BP-006', 'Nasogastric tube insertion', 'Nursing', 8],
+                    ['BP-007', 'Nebulization', 'Respiratory', 4], ['BP-008', 'Oxygen therapy (per day)', 'Respiratory', 15], ['BP-009', 'Blood transfusion administration', 'Nursing', 20],
+                    ['BP-010', 'Incision and drainage of abscess', 'Minor procedure', 25], ['BP-011', 'Removal of sutures', 'Nursing', 5], ['BP-012', 'Enema', 'Nursing', 6]],
+                'ot_procedure' => [['OT-001', 'Appendectomy', 'General Surgery', 350], ['OT-002', 'Inguinal hernia repair', 'General Surgery', 300], ['OT-003', 'Caesarean section', 'Obstetrics', 400],
+                    ['OT-004', 'Dilation and curettage (D&C)', 'Gynaecology', 150], ['OT-005', 'Laparotomy', 'General Surgery', 500], ['OT-006', 'Circumcision', 'General Surgery', 80],
+                    ['OT-007', 'Open fracture reduction and fixation', 'Orthopaedics', 600], ['OT-008', 'Cholecystectomy', 'General Surgery', 550]],
+                'ipd_package' => [['PKG-001', 'Normal delivery package (2 days)', 'Obstetrics', 120], ['PKG-002', 'Caesarean section package (4 days)', 'Obstetrics', 650],
+                    ['PKG-003', 'Appendectomy package (3 days)', 'General Surgery', 500], ['PKG-004', 'Hernia repair package (2 days)', 'General Surgery', 420],
+                    ['PKG-005', 'Malaria admission package (3 days)', 'Medicine', 90]],
+                'other_charge' => [['OC-001', 'Admission / registration fee', 'Administration', 5], ['OC-002', 'Ambulance service (within city)', 'Transport', 20],
+                    ['OC-003', 'Medical certificate', 'Administration', 5], ['OC-004', 'Patient attendant bed (per night)', 'Accommodation', 5],
+                    ['OC-005', 'Meals (per day)', 'Accommodation', 6], ['OC-006', 'Medical report copy', 'Administration', 3]],
+                'doctor_visit' => [['DV-001', 'Ward round visit (general doctor)', 'General', 10], ['DV-002', 'Specialist visit', 'Specialist', 25],
+                    ['DV-003', 'Emergency night call visit', 'Emergency', 30], ['DV-004', 'Cross-consultation (other department)', 'Specialist', 20]],
+            ];
+            foreach ($services as $kind => $rows) {
+                foreach ($rows as $i => [$code, $name, $category, $price]) {
+                    if (ClinicalTerm::where('kind', $kind)->where('name_key', ClinicalTerm::normalize($name))->exists()) continue;
+                    ClinicalTerm::create(['kind' => $kind, 'name' => $name, 'code' => $code, 'name_key' => ClinicalTerm::normalize($name), 'category' => $category,
+                        'price' => $price, 'sort_order' => ($i + 1) * 10, 'is_active' => true, 'created_by' => 1]);
+                    $count['clinical_terms:'.$kind] = ($count['clinical_terms:'.$kind] ?? 0) + 1;
+                }
+            }
+
             // ---- Laboratory: groups, samples, tests (sample prices), result parameters
             $lab = DB::table('departments')->where('name', 'like', '%Lab%')->value('id');
             $groups = [];

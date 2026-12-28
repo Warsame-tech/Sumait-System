@@ -123,10 +123,10 @@ class PatientHistoryAmounts
         $billedOrderIds = $billLines->pluck('clinical_order_id')->filter()->all();
         $requests = ClinicalOrder::where('patient_id', $patient->id)->where('status', '!=', 'cancelled')
             ->when($admissionId !== null, fn ($q) => Schema::hasColumn('clinical_orders', 'inpatient_admission_id') ? $q->where('inpatient_admission_id', $admissionId) : $q->whereRaw('1=0'))
-            ->whereIn('kind', ['laboratory', 'radiology', 'prescription', 'procedure'])
+            ->whereIn('kind', array_keys(ClinicalOrder::LABELS))
             ->whereNotIn('id', array_merge($billedOrderIds, $soldOrderIds))->orderBy('created_at')->get();
         foreach ($requests as $order) {
-            $rows[] = ['service' => ['radiology' => 'Imaging', 'prescription' => 'Pharmacy'][$order->kind] ?? ucfirst($order->kind),
+            $rows[] = ['service' => ['radiology' => 'Imaging', 'prescription' => 'Pharmacy', 'laboratory' => 'Laboratory', 'procedure' => 'Procedure'][$order->kind] ?? (ClinicalOrder::LABELS[$order->kind] ?? ucfirst($order->kind)),
                 'date' => $order->created_at, 'reference' => $order->reference ?: 'Request '.$order->id,
                 'items' => [['name' => $order->details['text'] ?? 'Requested service', 'amount' => null]],
                 'amount' => null, 'paid' => null, 'balance' => null, 'status' => 'Not billed · amount pending', 'posted' => false];

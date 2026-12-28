@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{DB, Validator};
 
 class NursingWorkspace
 {
-    public const KINDS = ['laboratory' => 'Pathology', 'radiology' => 'Radiology', 'procedure' => 'Procedures', 'prescription' => 'Pharmacy'];
+    /** Service Request categories, in the order the request window lists them. */
+    public const KINDS = ClinicalOrder::LABELS;
     public const ENTRIES = ['vitals' => 'Vitals', 'assessment' => 'Nursing Assessment', 'note' => 'General Note', 'discharge_summary' => 'Discharge Summary Draft', 'message' => 'Nursing / Doctor Messages'];
 
     public function __construct(private NursingAccess $access) {}
@@ -133,7 +134,7 @@ class NursingWorkspace
                     $order = ClinicalOrder::create(['consultation_id' => null, 'inpatient_admission_id' => $a->id, 'patient_id' => $a->patient_id,
                         'doctor_id' => $request->doctor_id, 'kind' => $item->kind, 'selection_key' => (string) $item->service_id,
                         'details' => $item->details, 'submitted_by' => $user->id, 'status' => 'pending']);
-                    $order->update(['reference' => 'IPD-'.strtoupper(substr($item->kind, 0, 3)).'-'.now()->format('Y').'-'.str_pad($order->id, 8, '0', STR_PAD_LEFT)]);
+                    $order->update(['reference' => 'IPD-'.ClinicalOrder::prefix($item->kind).'-'.now()->format('Y').'-'.str_pad($order->id, 8, '0', STR_PAD_LEFT)]);
                 }
             }
             $item->update(['status' => $order ? 'approved' : 'cancelled', 'clinical_order_id' => $order?->id, 'reviewed_by' => $user->id,

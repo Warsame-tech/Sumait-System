@@ -194,3 +194,25 @@ test('doctor transfer validates dependent doctors preserves original service own
     $doctor->update(['is_active'=>false]);
     expect(fn()=>$this->workspace->transferDoctor($this->admin,$this->admission,array_replace($input,['request_key'=>(string)Str::uuid()])))->toThrow(HttpException::class);
 });
+
+test('service request window shows all eight categories and sends new service masters through approval to the order queue',function(){
+    (require database_path('migrations/2026_12_28_100000_add_ipd_service_masters.php'))->up();
+    $ot=ClinicalTerm::create(['kind'=>'ot_procedure','name'=>'Appendectomy','code'=>'OT-1','name_key'=>'appendectomy','price'=>350,'is_active'=>true,'created_by'=>$this->admin->id]);
+    $this->get(route('nursing.requests.index'))->assertOk()->assertSee('data-service-request="'.$this->admission->id.'"',false)->assertSee('Select Service')->assertSee('Please Add Service.');
+    $panel=$this->getJson(route('nursing.services.panel',$this->admission))->assertOk()->assertJsonPath('admission.number',$this->admission->admission_number)
+        ->assertJsonPath('can_create',true)->assertJsonPath('can_approve',false)->assertJsonPath('doctors.0.id',$this->doctor->id);
+    expect(collect($panel->json('groups'))->pluck('label')->all())->toBe(['Pathology','Radiology','OT Procedure','Bed Procedure','Package (IPD)','Other Charges','Doctors Visit / Consultation','Pharmacy']);
+    $this->getJson(route('nursing.catalog',$this->admission).'?kind=ot_procedure&search=append')->assertOk()->assertJsonPath('0.id',$ot->id);
+    $this->postJson(route('nursing.services.store',$this->admission),nursingRequestInput($this,['items'=>[['kind'=>'ipd_package','id'=>$ot->id]]]))->assertStatus(422);
+    $this->postJson(route('nursing.services.store',$this->admission),nursingRequestInput($this,['items'=>[['kind'=>'ot_procedure','id'=>$ot->id,'notes'=>'Booked for theatre']]]))->assertOk()->assertJsonPath('message','Saved successfully.');
+    $item=NursingServiceItem::sole();
+    expect($item->kind)->toBe('ot_procedure')->and($item->details['text'])->toBe('Appendectomy')->and($item->details['request_notes'])->toBe('Booked for theatre');
+    $panel=$this->getJson(route('nursing.services.panel',$this->admission))->assertOk();
+    expect(collect($panel->json('groups'))->firstWhere('kind','ot_procedure')['items'][0])->toMatchArray(['status'=>'requested','review_url'=>null]);
+    nursingGrant($this->nurse,'requests',['can_approve'=>true]);
+    $this->postJson(route('nursing.services.review',[$this->admission,$item]),['version'=>1,'decision'=>'approve'])->assertOk();
+    $order=$item->fresh()->order;
+    expect($order->kind)->toBe('ot_procedure')->and($order->reference)->toStartWith('IPD-OTP-')->and($order->inpatient_admission_id)->toBe($this->admission->id)->and(JournalEntry::count())->toBe(0);
+    expect(ClinicalOrder::QUEUES['procedure'])->toContain('ot_procedure');
+    $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('IPD-OTP-')->assertSee('OT Procedure');
+});

@@ -49,10 +49,10 @@ class ClinicalCatalog
                         'selling_price' => $item->selling_price, 'store_id' => $storeId, ...$stock];
                 })->all();
         }
-        abort_unless(in_array($kind, ['symptom', 'diagnosis', 'procedure'], true), 422);
+        abort_unless(in_array($kind, ['symptom', 'diagnosis'], true) || array_key_exists($kind, ClinicalTerm::SERVICE_KINDS), 422);
         return DB::table('clinical_terms')->where('kind', $kind)->where('is_active', true)
-            ->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term))->orderBy('name')->limit(30)->get()
-            ->map(fn ($t) => ['id' => $t->id, 'text' => trim(($t->code ? $t->code.' — ' : '').$t->name)])->all();
+            ->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term))->orderBy('sort_order')->orderBy('name')->limit(30)->get()
+            ->map(fn ($t) => ['id' => $t->id, 'text' => trim(($t->code ? $t->code.' — ' : '').$t->name), 'price' => $t->price ?? null, 'category' => $t->category ?? null])->all();
     }
     public function stock(int $itemId, int $storeId): array
     {
@@ -85,7 +85,14 @@ class ClinicalCatalog
             }
             $t = DB::table('clinical_terms')->where('kind', $kind)->where('is_active', true)->find($id);
             abort_unless($t, 422, 'Clinical term is unavailable.');
-            return ['id' => $t->id, 'text' => $t->name, 'code' => $t->code, 'primary' => (bool) ($line['primary'] ?? false), 'notes' => $line['notes'] ?? ''];
+            return ['id' => $t->id, 'text' => $t->name, 'code' => $t->code, 'primary' => (bool) ($line['primary'] ?? false), 'notes' => $line['notes'] ?? '']
+                + (isset($t->price) ? ['price' => $t->price] : []);
+        }
+        if (array_key_exists($kind, ClinicalTerm::SERVICE_KINDS)) {
+            // OT procedures, packages, other charges and doctor visits come only from their masters.
+            $t = ClinicalTerm::where('kind', $kind)->where('is_active', true)->find($id);
+            abort_unless($t, 422, 'Select an active service from the '.ClinicalTerm::SERVICE_KINDS[$kind].'.');
+            return ['id' => $t->id, 'text' => $t->name, 'code' => $t->code, 'category' => $t->category, 'price' => $t->price, 'notes' => $line['notes'] ?? ''];
         }
         if ($kind === 'laboratory') {
             $t = PathologyTest::selectable()->with('pathologyGroup')->find($id);

@@ -3,6 +3,21 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 class ClinicalOrder extends Model
 {
+    /** Display name of every order kind. */
+    public const LABELS = ['laboratory' => 'Pathology', 'radiology' => 'Radiology', 'ot_procedure' => 'OT Procedure', 'procedure' => 'Bed Procedure',
+        'ipd_package' => 'Package (IPD)', 'other_charge' => 'Other Charges', 'doctor_visit' => 'Doctors Visit / Consultation', 'prescription' => 'Pharmacy'];
+    /** Reference prefix per kind (existing LAB/RAD/PRO/PRE prefixes are preserved). */
+    public const PREFIXES = ['laboratory' => 'LAB', 'radiology' => 'RAD', 'procedure' => 'PRO', 'prescription' => 'PRE',
+        'ot_procedure' => 'OTP', 'ipd_package' => 'PKG', 'other_charge' => 'OTH', 'doctor_visit' => 'DRV'];
+    /** Which order queue (Clinical menu page) handles each kind. Service masters share the Procedure Orders queue. */
+    public const QUEUES = ['laboratory' => ['laboratory'], 'radiology' => ['radiology'], 'prescription' => ['prescription'],
+        'procedure' => ['procedure', 'ot_procedure', 'ipd_package', 'other_charge', 'doctor_visit']];
+
+    public static function prefix(string $kind): string
+    {
+        return self::PREFIXES[$kind] ?? strtoupper(substr($kind, 0, 3));
+    }
+
     protected $guarded = ['id'];
     protected $casts = ['details' => 'array', 'completed_at' => 'datetime', 'version' => 'integer', 'inpatient_admission_id' => 'integer'];
     public function inpatientAdmission() { return $this->belongsTo(InpatientAdmission::class); }

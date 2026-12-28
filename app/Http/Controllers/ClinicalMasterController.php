@@ -14,22 +14,22 @@ class ClinicalMasterController extends Controller
 {
     private function authorizeKind(Request $request, string $kind, string $ability): void
     {
-        abort_unless(array_key_exists($kind, ClinicalTerm::KINDS)
+        abort_unless(array_key_exists($kind, ClinicalTerm::masterKinds())
             && app(PermissionService::class)->can($request->user(), 'clinical.masters.'.$kind, $ability), 403);
     }
 
     public function index(Request $request)
     {
         if (!$request->ajax() && !$request->expectsJson()) {
-            $request->validate(['kind'=>['nullable',Rule::in(array_keys(ClinicalTerm::KINDS))]]);
-            $kind = $request->input('kind') ?? collect(array_keys(ClinicalTerm::KINDS))->first(
+            $request->validate(['kind'=>['nullable',Rule::in(array_keys(ClinicalTerm::masterKinds()))]]);
+            $kind = $request->input('kind') ?? collect(array_keys(ClinicalTerm::masterKinds()))->first(
                 fn ($kind) => app(PermissionService::class)->canView($request->user(), 'clinical.masters.'.$kind));
             abort_unless($kind, 403);
             $this->authorizeKind($request, $kind, 'can_view');
             return redirect()->route('clinical.masters.'.$kind);
         }
         $data = $request->validate([
-            'kind'=>['required', Rule::in(array_keys(ClinicalTerm::KINDS))],
+            'kind'=>['required', Rule::in(array_keys(ClinicalTerm::masterKinds()))],
             'draw'=>'nullable|integer|min:0', 'start'=>'nullable|integer|min:0', 'length'=>'nullable|integer|in:10,25,50,100',
             'search.value'=>'nullable|string|max:180', 'status'=>'nullable|in:0,1', 'order.0.column'=>'nullable|integer|between:0,5', 'order.0.dir'=>'nullable|in:asc,desc',
         ]);
@@ -43,7 +43,8 @@ class ClinicalMasterController extends Controller
             $base->where(fn ($q) => $q->whereRaw('LOWER(name) LIKE ?',[$pattern])->orWhereRaw('LOWER(code) LIKE ?',[$pattern]));
         }
         $filtered = (clone $base)->count();
-        $column = ['name','code','category','classification','sort_order','is_active'][(int)$request->input('order.0.column',4)];
+        $fourth = array_key_exists($data['kind'], ClinicalTerm::SERVICE_KINDS) ? 'price' : 'classification';
+        $column = ['name','code','category',$fourth,'sort_order','is_active'][(int)$request->input('order.0.column',4)];
         return response()->json(['draw'=>(int)$request->input('draw',0), 'recordsTotal'=>$total, 'recordsFiltered'=>$filtered,
             'data'=>$base->orderBy($column,$request->input('order.0.dir','asc'))->orderBy('id')->offset($request->integer('start',0))
                 ->limit($request->integer('length',10))->get()]);
@@ -53,12 +54,18 @@ class ClinicalMasterController extends Controller
     {
         if ($term) $this->authorizeKind($request, $term->kind, 'can_edit');
         $data = $request->validate([
-            'kind'=>['required', Rule::in(array_keys(ClinicalTerm::KINDS))], 'name'=>'required|string|max:180',
+            'kind'=>['required', Rule::in(array_keys(ClinicalTerm::masterKinds()))], 'name'=>'required|string|max:180',
             'code'=>'nullable|string|max:30', 'classification'=>'nullable|string|max:80', 'version'=>'nullable|string|max:40',
             'category'=>'nullable|string|max:100', 'description'=>'nullable|string|max:5000', 'sort_order'=>'nullable|integer|between:0,999999',
-            'is_active'=>'required|boolean',
+            'is_active'=>'required|boolean', 'price'=>'nullable|numeric|min:0|max:999999999999.99|decimal:0,2',
         ]);
         if (!$term) $this->authorizeKind($request, $data['kind'], 'can_create');
+        $service = array_key_exists($data['kind'], ClinicalTerm::SERVICE_KINDS);
+        // Only service masters carry a list price; documentation terms never do.
+        if (!$service) unset($data['price']);
+        elseif ($data['kind'] !== 'procedure' && ($data['price'] ?? null) === null) {
+            throw ValidationException::withMessages(['price'=>'Enter the service price.']);
+        }
         if ($term) abort_unless($term->kind === $data['kind'],422);
         if ($term && (bool)$data['is_active'] !== $term->is_active) {
             $this->authorizeKind($request, $term->kind, 'can_delete');
@@ -87,7 +94,10 @@ class ClinicalMasterController extends Controller
         try {
             $saved = DB::transaction(function () use ($term,$data,$nameKey,$identity,$request) {
                 $record = $term ?? new ClinicalTerm(['created_by'=>$request->user()->id]);
-                $record->fill([...$data,'name_key'=>$nameKey,'code_identity'=>$identity])->save();
+                $record->fill([...$data,'name_key'=>$nameKey,'code_identity'=>$identity]);
+                // Set directly: mass assignment skips columns missing from Laravel's cached column list.
+                if (array_key_exists('price',$data)) $record->price = $data['price'];
+                $record->save();
                 return $record;
             });
         } catch (QueryException $exception) {
@@ -101,7 +111,7 @@ class ClinicalMasterController extends Controller
 
     public function status(Request $request, ClinicalTerm $term)
     {
-        abort_unless(array_key_exists($term->kind,ClinicalTerm::KINDS),404);
+        abort_unless(array_key_exists($term->kind,ClinicalTerm::masterKinds()),404);
         $this->authorizeKind($request, $term->kind, 'can_delete');
         $data = $request->validate(['is_active'=>'required|boolean']);
         $term->update($data);

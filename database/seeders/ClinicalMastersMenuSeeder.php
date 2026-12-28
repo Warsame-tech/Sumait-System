@@ -21,9 +21,9 @@ class ClinicalMastersMenuSeeder extends Seeder
                         $source->only(['can_view','can_create','can_edit','can_delete']));
                 });
             $clinical = Menu::firstOrCreate(['name'=>'Clinical'], ['icon'=>'stethoscope','sort_order'=>7,'is_active'=>true]);
-            foreach (\App\Models\ClinicalTerm::KINDS as $kind=>$label) {
+            foreach (\App\Models\ClinicalTerm::masterKinds() as $kind=>$label) {
                 $entry = Submenu::firstOrCreate(['route_name'=>'clinical.masters.'.$kind],
-                    ['menu_id'=>$clinical->id,'name'=>$label,'icon'=>'clipboard-list','sort_order'=>40 + array_search($kind,array_keys(\App\Models\ClinicalTerm::KINDS)),'is_active'=>true]);
+                    ['menu_id'=>$clinical->id,'name'=>$label,'icon'=>'clipboard-list','sort_order'=>40 + array_search($kind,array_keys(\App\Models\ClinicalTerm::masterKinds())),'is_active'=>true]);
                 Permission::where('submenu_id',$submenu->id)->each(function ($source) use ($entry) {
                     Permission::firstOrCreate(['group_id'=>$source->group_id,'submenu_id'=>$entry->id],
                         $source->only(['can_view','can_create','can_edit','can_delete']));

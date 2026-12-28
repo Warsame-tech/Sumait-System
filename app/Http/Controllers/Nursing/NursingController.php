@@ -61,7 +61,8 @@ class NursingController extends Controller
         }
         $can = fn ($page, $ability = 'can_view') => $this->access->can($r->user(), $page, $ability);
         $pageTitle = match ($r->route('workspace')) { 'chart' => 'Patient Charts', 'requests' => 'Service Requests', default => 'Nursing Dashboard' };
-        return view('nursing.dashboard', compact('rooms', 'cards', 'counts', 'admissions', 'noticeIds', 'visibleBeds', 'can', 'pageTitle'));
+        $stores = $can('requests') ? app(ClinicalCatalog::class)->stores($r->user()) : collect();
+        return view('nursing.dashboard', compact('rooms', 'cards', 'counts', 'admissions', 'noticeIds', 'visibleBeds', 'can', 'pageTitle', 'stores'));
     }
 
     public function chart(Request $r, InpatientAdmission $admission)
@@ -98,15 +99,49 @@ class NursingController extends Controller
         return response()->json(app(ClinicalCatalog::class)->search($r->user(), $d['kind'], $d['search'] ?? '', $r->filled('store_id') ? (int) $d['store_id'] : null));
     }
 
+    /** Everything the Service Request window shows for one admission: doctors and the requested services by category. */
+    public function servicePanel(Request $r, InpatientAdmission $admission)
+    {
+        $this->access->authorize($r->user(), 'requests');
+        $this->access->admission($r->user(), $admission);
+        $admission->load(['patient', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
+        $doctorIds = array_filter([$admission->attending_doctor_id, $admission->secondary_doctor_id, $admission->intake_details['third_doctor_id'] ?? null]);
+        $doctors = Doctor::whereIn('id', $doctorIds)->where('is_active', true)->whereHas('employee', fn ($q) => $q->active())->with('employee')->get()
+            ->sortBy(fn ($d) => array_search($d->id, $doctorIds))->values()->map(fn ($d) => ['id' => $d->id, 'name' => $d->employee->full_name]);
+        $active = $admission->status === 'active';
+        $canApprove = $active && $this->access->can($r->user(), 'requests', 'can_approve');
+        $items = NursingServiceItem::whereHas('request', fn ($q) => $q->where('inpatient_admission_id', $admission->id))
+            ->with(['request.doctor.employee', 'request.author', 'order', 'reviewer'])->latest('id')->limit(500)->get();
+        $groups = collect(NursingWorkspace::KINDS)->map(fn ($label, $kind) => ['kind' => $kind, 'label' => $label,
+            'items' => $items->where('kind', $kind)->values()->map(fn ($item) => [
+                'id' => $item->id, 'text' => $item->details['text'] ?? '', 'code' => $item->details['code'] ?? null,
+                'price' => $item->details['price'] ?? null, 'status' => $item->status, 'version' => $item->version,
+                'requested_at' => $item->created_at->format('d M Y H:i'), 'requested_by' => $item->request->author?->name,
+                'doctor' => $item->request->doctor?->employee?->full_name, 'notes' => $item->details['request_notes'] ?? '',
+                'prescription' => $kind === 'prescription' ? trim(($item->details['quantity'] ?? '').' · '.($item->details['days'] ?? '').' days · '.($item->details['instructions'] ?? '').' · '.($item->details['store'] ?? ''), ' ·') : null,
+                'reviewed' => $item->reviewer ? $item->reviewer->name.' · '.$item->reviewed_at->format('d M Y H:i') : null, 'review_reason' => $item->review_reason,
+                'order' => $item->order?->reference, 'order_status' => $item->order?->status,
+                'review_url' => $canApprove && $item->status === 'requested' ? route('nursing.services.review', [$admission, $item]) : null,
+            ])->all()])->values();
+        return response()->json([
+            'admission' => ['id' => $admission->id, 'number' => $admission->admission_number, 'patient' => $admission->patient->full_name, 'uhid' => $admission->patient->uhid,
+                'bed' => trim('Room '.($admission->currentBedAssignment?->room?->room_number ?? '—').' · Bed '.($admission->currentBedAssignment?->bed?->bed_number ?? '—')), 'active' => $active],
+            'doctors' => $doctors, 'groups' => $groups,
+            'can_create' => $active && $this->access->can($r->user(), 'requests', 'can_create'), 'can_approve' => $canApprove,
+            'urls' => ['catalog' => route('nursing.catalog', $admission), 'store' => route('nursing.services.store', $admission), 'chart' => route('nursing.chart.show', $admission)],
+        ]);
+    }
+
     private function mutation(Request $r, callable $work)
     {
+        $fail = fn (string $message) => $r->expectsJson() ? response()->json(['message' => $message], 422) : back()->withErrors(['nursing' => $message])->withInput();
         try { $work(); }
-        catch (\DomainException $e) { return back()->withErrors(['nursing' => $e->getMessage()])->withInput(); }
+        catch (\DomainException $e) { return $fail($e->getMessage()); }
         catch (HttpException $e) {
             if ($e->getStatusCode() !== 422 && $e->getStatusCode() !== 409) throw $e;
-            return back()->withErrors(['nursing' => $e->getMessage()])->withInput();
+            return $fail($e->getMessage());
         }
-        return back()->with('success', 'Saved successfully.');
+        return $r->expectsJson() ? response()->json(['message' => 'Saved successfully.']) : back()->with('success', 'Saved successfully.');
     }
 
     public function entry(Request $r, InpatientAdmission $admission) { return $this->mutation($r, fn () => $this->workspace->entry($r->user(), $admission, $r->all())); }

@@ -133,6 +133,23 @@ test('patient outstanding report reconstructs posted patient debt aging reversal
     $this->get($url.'?export=excel')->assertForbidden();
 });
 
+test('inpatient service masters keep a list price and require one except for bed procedures', function () {
+    (require database_path('migrations/2026_12_28_100000_add_ipd_service_masters.php'))->up();
+    $this->seed(\Database\Seeders\ClinicalMastersMenuSeeder::class);
+    foreach (Submenu::where('route_name','like','clinical.masters.%')->get() as $masterMenu) {
+        Permission::firstOrCreate(['group_id'=>$this->user->group_id,'submenu_id'=>$masterMenu->id],['can_view'=>true,'can_create'=>true,'can_edit'=>true,'can_delete'=>true]);
+    }
+    $url = route('management.clinical-masters.index');
+    $this->get(route('clinical.masters.ot_procedure'))->assertOk()->assertSee('OT Procedure Master')->assertSee('Doctor Visit Master')->assertSee('Price (USD)');
+    $this->postJson($url,['kind'=>'ot_procedure','name'=>'Appendectomy','is_active'=>true])->assertUnprocessable()->assertJsonValidationErrors('price');
+    $saved = $this->postJson($url,['kind'=>'ot_procedure','name'=>'Appendectomy','code'=>'OT-1','price'=>'350.00','category'=>'General Surgery','is_active'=>true])->assertCreated()->json('data');
+    expect((float)$saved['price'])->toBe(350.0)->and($saved['code'])->toBe('OT-1')->and($saved['category'])->toBe('General Surgery');
+    $this->postJson($url,['kind'=>'procedure','name'=>'Wound dressing','is_active'=>true])->assertCreated();
+    $this->getJson($url.'?'.http_build_query(['kind'=>'ot_procedure','draw'=>1,'start'=>0,'length'=>10,'order'=>[['column'=>3,'dir'=>'desc']]]))->assertOk()->assertJsonPath('recordsTotal',1);
+    $symptom = $this->postJson($url,['kind'=>'symptom','name'=>'Priced symptom','price'=>'5','is_active'=>true])->assertCreated()->json('data');
+    expect(\App\Models\ClinicalTerm::find($symptom['id'])->price)->toBeNull();
+});
+
 test('clinical masters CRUD permissions normalization code versions and paginated search use the central catalog', function () {
     $this->seed(\Database\Seeders\ClinicalMastersMenuSeeder::class);
     $url = route('management.clinical-masters.index');
