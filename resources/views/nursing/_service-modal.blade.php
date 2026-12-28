@@ -17,7 +17,9 @@
                 </select>
                 <select id="nsSrStation" aria-label="Select station" disabled>
                     <option value="">Select station</option>
-                    @foreach($stores as $store)<option value="{{ $store->id }}">{{ $store->name }}</option>@endforeach
+                    {{-- Stations are pharmacy stores only: Pharmacy Dispensing serves pharmacy-type stores. --}}
+                    @php($stations = $stores->where('store_type', 'pharmacy')->values())
+                    @foreach($stations as $store)<option value="{{ $store->id }}">{{ $stations->count() > 1 ? 'Pharmacy — '.$store->name : 'Pharmacy' }}</option>@endforeach
                 </select>
                 <button type="button" class="ns-sr-primary" id="nsSrSubmit" disabled>Send Request</button>
             </div>

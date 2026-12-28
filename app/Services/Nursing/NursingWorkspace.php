@@ -89,6 +89,8 @@ class NursingWorkspace
                 abort_if(isset($seen[$key]), 422, 'Add each service only once per request.'); $seen[$key] = true;
                 $details = app(ClinicalCatalog::class)->resolve($user, $line['kind'], $line);
                 if ($line['kind'] === 'prescription') {
+                    // Only pharmacy-type stores are dispensed by Pharmacy; any other store would leave the order stuck.
+                    abort_unless(\App\Models\Store::whereKey((int) ($details['store_id'] ?? 0))->where('store_type', 'pharmacy')->exists(), 422, 'Select the Pharmacy station for medicine requests.');
                     foreach (['days', 'quantity', 'instructions'] as $f) abort_unless(isset($details[$f]) && trim((string) $details[$f]) !== '' && $details[$f] !== 0, 422, 'Complete the prescribed quantity, days and instructions.');
                 }
                 $details['request_notes'] = $line['notes'] ?? '';

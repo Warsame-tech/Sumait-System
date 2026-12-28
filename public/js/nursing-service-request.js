@@ -196,7 +196,9 @@
         const kind = kindSelect.value;
         station.disabled = kind !== 'prescription';
         if (kind !== 'prescription') station.value = '';
-        station.options[0].textContent = kind === 'prescription' ? 'Select pharmacy station' : (kind ? 'No station needed' : 'Select station');
+        station.options[0].textContent = kind === 'prescription' ? 'Select station' : (kind ? 'No station needed' : 'Select station');
+        // With a single pharmacy station there is nothing to choose: select it.
+        if (kind === 'prescription' && station.options.length === 2) station.value = station.options[1].value;
         search.value = '';
         if (kind) { const g = dialog.querySelector(`[data-group="${kind}"]`); if (g) g.open = true; }
         loadCatalog();
