@@ -938,7 +938,8 @@ body { color:var(--theme-page-text) !important; }
 .erp-btn-primary,.erp-btn-success,.appearance-preview-button { background:var(--theme-button); color:var(--theme-button-text); }
 .erp-btn-primary:hover,.erp-btn-success:hover { background:var(--theme-button); filter:brightness(.95); }
 .erp-btn-outline,.erp-btn-secondary { border:1px solid var(--theme-border); }
-main a:not([class*="bg-"]):not([class*="btn"]):not([class*="primary"]):not([class*="secondary"]) { color:var(--theme-link-ink); }
+/* Plain links only: links styled as buttons (…-button, …-btn) keep their own text colour. */
+main a:not([class*="bg-"]):not([class*="btn"]):not([class*="button"]):not([class*="primary"]):not([class*="secondary"]) { color:var(--theme-link-ink); }
 [class~="border-slate-200"],[class~="border-slate-300"],.erp-card,input,select,textarea { border-color:var(--theme-border); }
 main [class~="bg-white"],.erp-theme-dialog { color:#1E293B; background:#fff; }
 /* Sidebar wordmark fills the brand area so it stays legible. */
