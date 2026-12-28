@@ -251,10 +251,13 @@ test('assigned doctors send services from the doctor dashboard window without ap
     expect($otherItem->fresh()->status)->toBe('cancelled')->and(JournalEntry::count())->toBe(0);
 });
 
-test('daily activity sheet saves four timed readings per vital per day and refuses invalid or stale saves',function(){
+test('daily activity sheet opens from service requests, saves four timed readings per vital per day and refuses invalid or stale saves',function(){
     (require database_path('migrations/2026_12_28_160000_create_nursing_activity_sheet.php'))->up();
-    expect(Submenu::where('route_name','nursing.activity.index')->value('sort_order'))->toBe(35);
-    $this->get(route('nursing.activity.index'))->assertOk()->assertSee('Daily Activity Sheet')->assertSee('data-activity-sheet="'.$this->admission->id.'"',false)->assertSee('Graph Between Time And Temperature',false);
+    // No menu item of its own: the sheet opens from Service Requests, next to the Service Request button.
+    (require database_path('migrations/2026_12_28_180000_move_activity_sheet_to_service_requests.php'))->up();
+    expect(Submenu::where('route_name','nursing.activity.index')->exists())->toBeFalse();
+    $this->get('/nursing/daily-activity-sheet')->assertRedirect('/nursing/service-requests');
+    $this->get(route('nursing.requests.index'))->assertOk()->assertSeeInOrder(['data-service-request="'.$this->admission->id.'"','data-activity-sheet="'.$this->admission->id.'"'],false)->assertSee('data-activity-sheet="'.$this->admission->id.'"',false)->assertSee('Graph Between Time And Temperature',false);
     $sheet=$this->getJson(route('nursing.activity.show',$this->admission))->assertOk()->assertJsonPath('date','2026-12-22')->assertJsonPath('can_save',true)
         ->assertJsonPath('min_date','2026-12-21')->assertJsonPath('readings.temperature.0',null)->json();
     $readings=['temperature'=>[['time'=>'06:00','value'=>98.6],['time'=>'10:30','value'=>99.4]],'blood_pressure'=>[['time'=>'06:00','value'=>80,'max'=>120]],'spo2'=>[null,null,['time'=>'08:00','value'=>97]]];

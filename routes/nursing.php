@@ -9,7 +9,8 @@ Route::middleware('auth')->prefix('nursing')->name('nursing.')->controller(Nursi
     // These permission anchors reuse the single admission chart, without duplicate workspaces.
     Route::get('/charts', 'index')->defaults('workspace', 'chart')->name('chart.index');
     Route::get('/service-requests', 'index')->defaults('workspace', 'requests')->name('requests.index');
-    Route::get('/daily-activity-sheet', 'index')->defaults('workspace', 'activity')->name('activity.index');
+    // The Daily Activity Sheet opens from the Service Requests page (it has no menu item of its own).
+    Route::redirect('/daily-activity-sheet', '/nursing/service-requests');
     Route::get('/admissions/{admission}/activity-sheet', 'activitySheet')->whereNumber('admission')->name('activity.show');
     Route::post('/admissions/{admission}/activity-sheet', 'saveActivitySheet')->whereNumber('admission')->name('activity.store');
     Route::get('/admissions/{admission}', 'chart')->whereNumber('admission')->name('chart.show');
