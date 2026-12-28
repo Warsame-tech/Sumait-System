@@ -5,7 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{Bed, ClinicalOrder, Department, Doctor, InpatientAdmission, NursingEntry, NursingServiceItem, NursingServiceRequest, Room, User};
 use App\Services\Clinical\ClinicalCatalog;
 use App\Services\Inpatient\{AdmissionService, AdmissionStaySummary, InpatientDirectory};
-use App\Services\Nursing\{NursingAccess, NursingWorkspace, ServicePanel};
+use App\Services\Nursing\{NursingAccess, NursingActivitySheet, NursingWorkspace, ServicePanel};
 use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,7 +60,7 @@ class NursingController extends Controller
                 $row['admission']?->admission_number.' '.$row['admission']?->patient?->uhid.' '.$row['admission']?->patient?->full_name), $needle));
         }
         $can = fn ($page, $ability = 'can_view') => $this->access->can($r->user(), $page, $ability);
-        $pageTitle = match ($r->route('workspace')) { 'chart' => 'Patient Charts', 'requests' => 'Service Requests', default => 'Nursing Dashboard' };
+        $pageTitle = match ($r->route('workspace')) { 'chart' => 'Patient Charts', 'requests' => 'Service Requests', 'activity' => 'Daily Activity Sheet', default => 'Nursing Dashboard' };
         $stores = $can('requests') ? app(ClinicalCatalog::class)->stores($r->user()) : collect();
         return view('nursing.dashboard', compact('rooms', 'cards', 'counts', 'admissions', 'noticeIds', 'visibleBeds', 'can', 'pageTitle', 'stores'));
     }
@@ -110,6 +110,40 @@ class NursingController extends Controller
             fn ($item) => $canApprove ? route('nursing.services.review', [$admission, $item]) : null,
             ['catalog' => route('nursing.catalog', $admission), 'store' => route('nursing.services.store', $admission), 'chart' => route('nursing.chart.show', $admission)],
             ['can_approve' => $canApprove]));
+    }
+
+    /** Daily Activity Sheet for one admission and day (JSON for the sheet window). */
+    public function activitySheet(Request $r, InpatientAdmission $admission, NursingActivitySheet $sheet)
+    {
+        $this->access->authorize($r->user(), 'activity');
+        $this->access->admission($r->user(), $admission);
+        $date = $sheet->date($admission, $r->query('date'));
+        return response()->json($this->sheetPayload($r, $admission, $sheet, $date, $sheet->readings($admission, $date)));
+    }
+
+    public function saveActivitySheet(Request $r, InpatientAdmission $admission, NursingActivitySheet $sheet)
+    {
+        try { $readings = $sheet->save($r->user(), $admission, $r->all()); }
+        catch (HttpException $e) {
+            if (!in_array($e->getStatusCode(), [409, 422], true)) throw $e;
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        $date = $sheet->date($admission->fresh(), $r->input('date'));
+        return response()->json(['message' => 'Daily activity sheet saved.'] + $this->sheetPayload($r, $admission, $sheet, $date, $readings));
+    }
+
+    private function sheetPayload(Request $r, InpatientAdmission $admission, NursingActivitySheet $sheet, \Carbon\CarbonImmutable $date, array $readings): array
+    {
+        $admission->loadMissing(['patient', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
+        [$first, $last] = $sheet->range($admission);
+        return [
+            'admission' => ['id' => $admission->id, 'number' => $admission->admission_number, 'patient' => $admission->patient->full_name, 'uhid' => $admission->patient->uhid,
+                'bed' => trim('Room '.($admission->currentBedAssignment?->room?->room_number ?? '—').' · Bed '.($admission->currentBedAssignment?->bed?->bed_number ?? '—'))],
+            'date' => $date->toDateString(), 'date_label' => $date->format('D d/m/Y'), 'min_date' => $first->toDateString(), 'max_date' => $last->toDateString(),
+            'readings' => $readings, 'version' => $sheet->version($readings),
+            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'activity', 'can_create'),
+            'urls' => ['sheet' => route('nursing.activity.show', $admission), 'save' => route('nursing.activity.store', $admission)],
+        ];
     }
 
     private function mutation(Request $r, callable $work)

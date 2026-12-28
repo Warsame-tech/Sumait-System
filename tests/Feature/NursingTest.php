@@ -250,3 +250,31 @@ test('assigned doctors send services from the doctor dashboard window without ap
     $this->actingAs($otherUser)->postJson(route('clinical.doctor-inpatients.review',[$this->admission,$otherItem]),['version'=>1,'decision'=>'cancel','reason'=>'Not needed today'])->assertOk();
     expect($otherItem->fresh()->status)->toBe('cancelled')->and(JournalEntry::count())->toBe(0);
 });
+
+test('daily activity sheet saves four timed readings per vital per day and refuses invalid or stale saves',function(){
+    (require database_path('migrations/2026_12_28_160000_create_nursing_activity_sheet.php'))->up();
+    expect(Submenu::where('route_name','nursing.activity.index')->value('sort_order'))->toBe(35);
+    $this->get(route('nursing.activity.index'))->assertOk()->assertSee('Daily Activity Sheet')->assertSee('data-activity-sheet="'.$this->admission->id.'"',false)->assertSee('Graph Between Time And Temperature',false);
+    $sheet=$this->getJson(route('nursing.activity.show',$this->admission))->assertOk()->assertJsonPath('date','2026-12-22')->assertJsonPath('can_save',true)
+        ->assertJsonPath('min_date','2026-12-21')->assertJsonPath('readings.temperature.0',null)->json();
+    $readings=['temperature'=>[['time'=>'06:00','value'=>98.6],['time'=>'10:30','value'=>99.4]],'blood_pressure'=>[['time'=>'06:00','value'=>80,'max'=>120]],'spo2'=>[null,null,['time'=>'08:00','value'=>97]]];
+    $saved=$this->postJson(route('nursing.activity.store',$this->admission),['date'=>'2026-12-22','version'=>$sheet['version'],'readings'=>$readings])->assertOk()
+        ->assertJsonPath('message','Daily activity sheet saved.')->assertJsonPath('readings.temperature.1',['time'=>'10:30','value'=>99.4,'max'=>null])
+        ->assertJsonPath('readings.blood_pressure.0',['time'=>'06:00','value'=>80,'max'=>120])->assertJsonPath('readings.spo2.2.value',97)->json();
+    expect(DB::table('nursing_activity_readings')->count())->toBe(4)->and(AccountingAuditLog::where('action','activity_sheet_saved')->count())->toBe(1);
+    // A save from an older copy of the sheet is refused.
+    $this->postJson(route('nursing.activity.store',$this->admission),['date'=>'2026-12-22','version'=>$sheet['version'],'readings'=>[]])->assertStatus(422)->assertJsonPath('message','This sheet was changed by someone else. Reload the date before saving.');
+    $bad=fn(array $r,string $date='2026-12-22')=>$this->postJson(route('nursing.activity.store',$this->admission),['date'=>$date,'version'=>$saved['version'],'readings'=>$r])->assertStatus(422);
+    $bad(['blood_pressure'=>[['time'=>'07:00','value'=>130,'max'=>90]]]);
+    $bad(['temperature'=>[['value'=>98]]]);
+    $bad(['temperature'=>[['time'=>'07:00','value'=>200]]]);
+    $bad(['heart_rate'=>[['time'=>'16:00','value'=>80]]]);
+    $bad([],'2026-12-23'); $bad([],'2026-12-20');
+    expect(DB::table('nursing_activity_readings')->count())->toBe(4);
+    // Clearing the day removes its readings; another day stays separate.
+    $this->postJson(route('nursing.activity.store',$this->admission),['date'=>'2026-12-22','version'=>$saved['version'],'readings'=>[]])->assertOk();
+    $this->getJson(route('nursing.activity.show',$this->admission).'?date=2026-12-21')->assertOk()->assertJsonPath('date_label','Mon 21/12/2026');
+    expect(DB::table('nursing_activity_readings')->count())->toBe(0);
+    DB::table('nursing_room_access')->where('user_id',$this->nurse->id)->delete();
+    $this->getJson(route('nursing.activity.show',$this->admission))->assertForbidden();
+});

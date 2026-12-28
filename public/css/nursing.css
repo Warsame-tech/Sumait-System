@@ -71,3 +71,70 @@
 @media(max-width:540px){.ns-sr-toolbar{grid-template-columns:1fr}.ns-sr-patient{grid-template-columns:1fr}}
 @media print{.ns-sr{display:none!important}}
 .ns-row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ns-link-button{background:none;border:0;padding:0;cursor:pointer;font-size:13px}
+/* Daily Activity Sheet window */
+.ns-das{width:min(1180px,97vw)}
+.ns-das-body{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:16px}
+.ns-das-patient{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;font-size:15px}
+.ns-das-patient strong{font-weight:700}
+.ns-das-patient input{margin-left:6px;padding:5px 9px;border:1px solid #b9c6d0;border-radius:6px;font-size:13px}
+.ns-das-patient small{color:#5a6f80;font-size:12px}
+.ns-das-scroll{overflow-x:auto;border:1px solid #d6dde3}
+.ns-das-table{border-collapse:collapse;width:100%;min-width:1080px}
+.ns-das-table th{font-weight:700;text-align:center;padding:7px 6px;font-size:14px}
+.ns-das-table .ns-das-group{position:relative;border-left:1px solid #d6dde3;border-bottom:1px solid #e3e8ec}
+.ns-das-table .ns-das-group:first-child,.ns-das-table td:first-child,.ns-das-table .ns-das-sub:first-child{border-left:0}
+.ns-das-table .ns-das-group button{position:absolute;right:6px;top:50%;transform:translateY(-50%)}
+.ns-das-table .ns-das-sub{font-size:13px;padding:4px 6px}
+.ns-das-table .ns-das-sub:nth-child(odd){border-left:1px solid #d6dde3}
+.ns-das-table td{padding:3px 4px}
+.ns-das-table .ns-das-time{border-left:1px solid #d6dde3}
+.ns-das-table input{width:100%;min-width:0;height:28px;padding:2px 6px;border:1px solid #b9c6d0;border-radius:7px;font-size:13px;background:#fff}
+.ns-das-table input:disabled{background:#f3f5f7}
+.ns-das-table .ns-das-time input{width:88px}
+.ns-das-cell{display:flex;align-items:center;gap:6px}
+.ns-das-cell>input{width:64px}
+.ns-das-cell small{font-size:12px;white-space:nowrap;min-width:38px}
+.ns-das-bp{display:flex}
+.ns-das-bp input{width:52px;border-radius:7px 0 0 7px}
+.ns-das-bp input+input{border-left:0;border-radius:0 7px 7px 0}
+.ns-das-graph{border:1px solid #d6dde3}
+.ns-das-graph>header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-bottom:1px solid #d6dde3;background:#f7f9fa}
+.ns-das-graph h3{font-size:14px;font-weight:700;margin:0}
+.ns-das-graph>header div{display:flex;gap:6px}
+.ns-das-chart{position:relative;padding:10px 14px 0}
+.ns-das-svg{display:block;width:100%;max-width:960px;height:auto;margin:0 auto}
+.ns-das-axis{font-size:11px;fill:#4f6577}
+.ns-das-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0;color:#5a6f80;font-size:14px;pointer-events:none}
+.ns-das-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 22px;list-style:none;margin:0;padding:10px 12px 14px;font-size:13px;font-weight:600}
+.ns-das-legend li{display:flex;align-items:center;gap:6px}
+.ns-das-body>*{flex-shrink:0}
+.ns-das .ns-das-patient label{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:15px;font-weight:400;color:inherit;text-transform:none;letter-spacing:0}
+.ns-das .ns-das-patient label input{margin:0}
+.ns-das .ns-das-patient label{display:inline-flex!important;flex-direction:row!important;align-items:center!important}
+.ns-das .ns-das-table input{height:28px!important;min-height:0!important;padding:2px 5px!important;font-size:12.5px!important;border-radius:7px!important;box-sizing:border-box!important}
+.ns-das .ns-das-table .ns-das-time input{width:84px!important;min-width:0!important}
+.ns-das .ns-das-cell>input{width:58px!important;min-width:0!important}
+.ns-das .ns-das-bp input{width:46px!important;min-width:0!important}
+.ns-das .ns-das-bp input:first-child{border-radius:7px 0 0 7px!important}
+.ns-das .ns-das-bp input+input{border-radius:0 7px 7px 0!important}
+.ns-das .ns-das-table input::-webkit-calendar-picker-indicator{margin:0;padding:0;width:12px}
+.ns-das .ns-das-table{min-width:0}
+.ns-das .ns-das-cell small{min-width:0}
+.ns-das .ns-das-table .ns-das-time input{width:78px!important}
+.ns-das .ns-das-cell>input{width:50px!important}
+.ns-das .ns-das-bp input{width:42px!important}
+.ns-das .ns-das-table td{padding:3px 3px}
+.ns-das .ns-das-cell{gap:4px}
+.ns-das .ns-das-cell small{font-size:11.5px}
+.ns-das .ns-das-patient label{white-space:nowrap}
+.ns-das .ns-das-table .ns-das-group:last-child{padding-right:58px}
+.ns-das .ns-das-table .ns-das-time input{width:100%!important;min-width:86px!important}
+.ns-das .ns-das-cell>input{flex:1 1 auto;width:auto!important;min-width:52px!important}
+.ns-das .ns-das-bp{flex:1 1 auto}
+.ns-das .ns-das-bp input{flex:1 1 0;width:auto!important;min-width:40px!important}
+.ns-das .ns-das-table{table-layout:fixed;width:100%;min-width:1100px}
+.ns-das .ns-das-col-time{width:92px}
+.ns-das .ns-das-col-bp{width:150px}
+.ns-das .ns-das-table .ns-das-time input{width:100%!important;min-width:0!important}
+.ns-das .ns-das-cell>input,.ns-das .ns-das-bp input{flex:1 1 0;width:0!important;min-width:0!important}
+.ns-das .ns-das-bp{flex:1 1 0;min-width:0}
