@@ -1,7 +1,7 @@
-{{-- Daily Activity Sheet window: four timed readings per vital for one day, and a graph of the day. --}}
+{{-- Patient Chart window (the daily activity sheet): four timed readings per vital for one day, and a graph of the day. --}}
 @php($sheetParams = \App\Services\Nursing\NursingActivitySheet::PARAMETERS)
 <dialog class="ns-sr ns-das" id="nsActivitySheet" aria-labelledby="nsDasTitle" data-sheet="{{ route('nursing.activity.show', 0) }}">
-    <header class="ns-sr-head"><h2 id="nsDasTitle">Daily Activity Sheet</h2><button type="button" data-das-close aria-label="Close daily activity sheet">×</button></header>
+    <header class="ns-sr-head"><h2 id="nsDasTitle">Patient Chart</h2><button type="button" data-das-close aria-label="Close patient chart">×</button></header>
     <div class="ns-das-body">
         <div class="ns-das-patient">
             <span>Name: <strong data-das="patient">—</strong>,</span>

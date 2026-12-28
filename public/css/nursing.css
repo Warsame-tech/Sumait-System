@@ -138,6 +138,6 @@
 .ns-das .ns-das-table .ns-das-time input{width:100%!important;min-width:0!important}
 .ns-das .ns-das-cell>input,.ns-das .ns-das-bp input{flex:1 1 0;width:0!important;min-width:0!important}
 .ns-das .ns-das-bp{flex:1 1 0;min-width:0}
-/* Service Request and Daily Activity Sheet sit side by side; Patient Chart goes on the line below. */
+/* Service Request and Patient Chart sit side by side. */
 .ns-row-actions{flex-wrap:wrap;gap:6px;min-width:250px}
 .ns-row-actions .ns-button{white-space:nowrap}
