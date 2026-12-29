@@ -86,7 +86,7 @@
             results.replaceChildren();
             if (!rows.length) { results.append(el('p', 'ns-sr-hint', 'No active ' + labels[kind].toLowerCase() + ' found. Add it in Clinical Masters first.')); return; }
             rows.forEach((item) => {
-                const button = el('button', 'ns-sr-result'); button.type = 'button'; button.setAttribute('role', 'option');
+                const button = el('button', 'ns-sr-result'); button.type = 'button'; button.setAttribute('role', 'option'); button.title = item.text;
                 button.append(el('span', '', item.text));
                 const extra = kind === 'prescription' ? 'Stock ' + (item.available ?? 0) + ' · ' + money(item.selling_price) : money(item.price);
                 if (extra) button.append(el('small', '', extra));

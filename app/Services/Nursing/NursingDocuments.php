@@ -41,7 +41,7 @@ class NursingDocuments
 
     public function save(User $user, InpatientAdmission $hint, array $input): object
     {
-        $this->access->authorize($user, 'chart', 'can_create');
+        $this->access->authorize($user, 'chart', 'can_create', $hint);
         $d = Validator::make($input, ['kind' => 'required|in:'.implode(',', array_keys(self::KINDS)), 'id' => 'nullable|integer', 'version' => 'nullable|integer|min:1',
             'template_id' => 'nullable|integer', 'title' => 'nullable|string|max:180', 'body' => 'required|string|max:300000'])->validate();
         $body = $this->html->sanitize($d['body']);

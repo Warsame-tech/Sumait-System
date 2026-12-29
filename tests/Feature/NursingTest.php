@@ -162,7 +162,7 @@ test('existing pathology and imaging masters feed their service queues and admis
     expect($summary['pending_count'])->toBe(2)->and($summary['charged'])->toBe('0.00');
 });
 
-test('approved medicines go straight to the existing pharmacy dispensing page without a consultation the existing pharmacy dispensing page without a consultation',function(){
+test('approved medicines go straight to the existing pharmacy dispensing page without a consultation',function(){
     $category=\App\Models\ItemCategory::create(['name'=>'Nursing Test Medicines','code'=>'N-MED','is_active'=>true]);
     $medicine=\App\Models\Item::create(['item_code'=>'N-MED-1','name'=>'Existing master medicine','item_type'=>'medicine','unit'=>'Tablet','item_category_id'=>$category->id,'selling_price'=>'1.00','is_active'=>true,'is_stock_item'=>true]);
     $store=Store::create(['store_code'=>'N-PH','name'=>'Existing Pharmacy','store_type'=>'pharmacy','is_active'=>true]);
@@ -406,4 +406,41 @@ test('nursing assessment form saves structured answers as a new chart entry each
     expect(NursingEntry::where('kind','assessment')->count())->toBe(2);
     $this->getJson(route('nursing.assessment.panel',$this->admission))->assertJsonPath('values.pain_score',8)->assertJsonPath('values.allergy_details','Penicillin');
     $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('Drug / Food Allergy')->assertSee('Yes — Penicillin')->assertSee('120/80 mm-Hg')->assertSee('8 / 10');
+});
+
+test('assigned doctors use the patient chart windows from the doctor dashboard for their own patients only',function(){
+    (require database_path('migrations/2026_12_28_160000_create_nursing_activity_sheet.php'))->up();
+    $this->mock(\App\Services\DashboardAccessService::class,function($m){ $m->shouldReceive('isActiveUser')->andReturn(true); $m->shouldReceive('canAccess')->andReturn(true); });
+    // A doctor group with no Nursing permission and no room access.
+    $doctorGroup=Group::create(['name'=>'Doctor Test','is_active'=>true]);
+    $doctorUser=User::create(['employee_id'=>$this->doctor->employee_id,'group_id'=>$doctorGroup->id,'username'=>'chart-doctor','password'=>'password','is_active'=>true]);
+    $otherEmployee=Employee::create(['employee_no'=>'NUR-DOC4','first_name'=>'Unassigned','last_name'=>'Doctor','sex'=>'male','phone'=>'0','employment_status'=>'active','department_id'=>$this->dept->id,'job_type_id'=>1,'job_function_id'=>1,'branch_id'=>1,'designation_id'=>1]);
+    Doctor::create(['employee_id'=>$otherEmployee->id,'consultation_fee'=>0,'is_active'=>true]);
+    $otherUser=User::create(['employee_id'=>$otherEmployee->id,'group_id'=>$doctorGroup->id,'username'=>'unassigned-doctor','password'=>'password','is_active'=>true]);
+    $this->actingAs($otherUser)->getJson(route('nursing.discharge.panel',$this->admission))->assertForbidden();
+    $this->getJson(route('nursing.activity.show',$this->admission))->assertForbidden();
+    $this->actingAs($doctorUser);
+    // The nurse pages and nurse service routes stay closed; the chart windows of the doctor's own patient open.
+    $this->get(route('nursing.dashboard.index'))->assertForbidden();
+    $this->getJson(route('nursing.services.panel',$this->admission))->assertForbidden();
+    $this->getJson(route('nursing.activity.show',$this->admission))->assertOk()->assertJsonPath('can_save',true);
+    $this->getJson(route('nursing.discharge.panel',$this->admission))->assertOk()->assertJsonPath('can_save',true);
+    $this->postJson(route('nursing.notice',$this->admission),['version'=>0,'discharge_notice'=>true,'expected_discharge_at'=>'2026-12-23 10:00:00','discharge_type'=>'regular'])->assertOk();
+    $this->getJson(route('nursing.documents.panel',$this->admission).'?kind=discharge_summary')->assertOk()->assertJsonPath('can_save',true)->assertJsonPath('can_template',false);
+    $this->postJson(route('nursing.documents.store',$this->admission),['kind'=>'discharge_summary','body'=>'<p>Doctor discharge summary</p>'])->assertOk();
+    $this->postJson(route('nursing.templates.store'),['kind'=>'general','name'=>'Doctor note','body'=>'<p>x</p>'])->assertForbidden();
+    $this->getJson(route('nursing.assessment.panel',$this->admission))->assertOk()->assertJsonPath('can_save',true);
+    $this->postJson(route('nursing.assessment.store',$this->admission),['request_key'=>(string)Str::uuid(),'assessment_at'=>'2026-12-22 14:30:00','pain_score'=>2])->assertOk();
+    expect(NursingEntry::where('kind','assessment')->sole()->created_by)->toBe($doctorUser->id);
+    // Transfers follow the Current Inpatients edit permission; a doctor may choose a free bed in any room.
+    $this->getJson(route('nursing.transfer.panel',$this->admission))->assertForbidden();
+    $this->getJson(route('nursing.doctor.panel',$this->admission))->assertForbidden();
+    Permission::create(['group_id'=>$doctorGroup->id,'submenu_id'=>Submenu::where('route_name','inpatient.current.index')->value('id'),'can_view'=>true,'can_edit'=>true]);
+    $ward=app(RoomManagementService::class)->saveRoom($this->admin,['room_code'=>'NUR-R2','room_number'=>'2','room_type'=>'shared','maximum_beds'=>1,'billing_basis'=>'per_bed','base_rate'=>'10.00','exclusive_occupancy'=>false,'status'=>'active']);
+    $free=app(RoomManagementService::class)->saveBed($this->admin,$ward,['bed_code'=>'NUR-R2-B1','bed_number'=>'1','status'=>'available']);
+    $panel=$this->getJson(route('nursing.transfer.panel',$this->admission))->assertOk()->json();
+    expect(collect($panel['wards'])->pluck('beds')->flatten(1)->pluck('id')->sort()->values()->all())->toBe([$this->emptyBed->id,$free->id]);
+    $this->postJson(route('nursing.transfer',$this->admission),['request_key'=>(string)Str::uuid(),'room_id'=>$ward->id,'bed_id'=>$free->id,'transfer_reason'=>'Patient / family request'])->assertOk();
+    expect($this->admission->currentBedAssignment()->sole()->bed_id)->toBe($free->id);
+    $this->getJson(route('nursing.doctor.panel',$this->admission))->assertOk();
 });

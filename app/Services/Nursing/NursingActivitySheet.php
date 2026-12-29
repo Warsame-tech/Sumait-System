@@ -59,7 +59,7 @@ class NursingActivitySheet
 
     public function save(User $user, InpatientAdmission $hint, array $input): array
     {
-        $this->access->authorize($user, 'chart', 'can_create');
+        $this->access->authorize($user, 'chart', 'can_create', $hint);
         $rules = ['date' => 'required|string', 'version' => 'required|string|size:64', 'readings' => 'present|array'];
         foreach (self::PARAMETERS as $p => [$label, , $min, $max]) {
             $rules["readings.$p"] = 'nullable|array|max:'.self::SLOTS;

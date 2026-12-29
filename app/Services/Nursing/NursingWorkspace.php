@@ -39,7 +39,7 @@ class NursingWorkspace
 
     public function entry(User $user, InpatientAdmission $hint, array $input): NursingEntry
     {
-        $this->access->authorize($user, 'chart', 'can_create');
+        $this->access->authorize($user, 'chart', 'can_create', $hint);
         $d = Validator::make($input, ['request_key' => 'required|uuid', 'kind' => 'required|in:'.implode(',', array_keys(self::ENTRIES)),
             'recorded_at' => 'required|date|before_or_equal:now', 'notes' => 'nullable|string|max:20000', 'title' => 'nullable|string|max:180',
             'supersedes_id' => 'nullable|integer', 'correction_reason' => 'required_with:supersedes_id|nullable|string|min:3|max:2000',
@@ -56,7 +56,7 @@ class NursingWorkspace
             abort_if(!$content || ($d['kind'] !== 'vitals' && !trim($d['notes'] ?? '')), 422, 'Enter the actual chart information before saving.');
             if (!empty($d['supersedes_id'])) {
                 $old = NursingEntry::whereKey($d['supersedes_id'])->where('inpatient_admission_id', $a->id)->where('kind', $d['kind'])->firstOrFail();
-                $this->access->authorize($user, 'chart', 'can_edit');
+                $this->access->authorize($user, 'chart', 'can_edit', $a);
                 $content['correction_reason'] = $d['correction_reason'];
             }
             $attributes = ['inpatient_admission_id' => $a->id, 'kind' => $d['kind'], 'recorded_at' => $at, 'content' => $content,
@@ -164,7 +164,7 @@ class NursingWorkspace
 
     public function notice(User $user, InpatientAdmission $hint, array $input): void
     {
-        $this->access->authorize($user, 'chart', 'can_edit');
+        $this->access->authorize($user, 'chart', 'can_edit', $hint);
         $d = Validator::make($input, ['version' => 'required|integer|min:0', 'discharge_notice' => 'required|boolean', 'expected_discharge_at' => 'nullable|date',
             'discharge_type' => 'nullable|in:'.implode(',', array_keys(self::DISCHARGE_TYPES)), 'reason' => 'required_without:discharge_type|nullable|string|min:3|max:2000'])->validate();
         $d['reason'] = trim($d['reason'] ?? '') ?: self::DISCHARGE_TYPES[$d['discharge_type']];
@@ -184,7 +184,7 @@ class NursingWorkspace
 
     public function transferDoctor(User $user, InpatientAdmission $hint, array $input): void
     {
-        $this->access->authorize($user, 'chart', 'can_edit');
+        $this->access->authorize($user, 'chart', 'can_edit', $hint);
         \App\Services\Inpatient\InpatientAccess::authorize($user, 'current', 'can_edit');
         $d = Validator::make($input, ['request_key' => 'required|uuid', 'department_id' => 'required|integer', 'attending_doctor_id' => 'required|integer',
             'secondary_doctor_id' => 'nullable|integer|different:attending_doctor_id', 'effective_at' => 'required|date|before_or_equal:now', 'reason' => 'required|string|min:3|max:2000'])->validate();

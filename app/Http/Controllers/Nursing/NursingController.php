@@ -68,7 +68,7 @@ class NursingController extends Controller
 
     public function chart(Request $r, InpatientAdmission $admission)
     {
-        $this->access->authorize($r->user(), 'chart');
+        $this->access->authorize($r->user(), 'chart', 'can_view', $admission);
         $this->access->admission($r->user(), $admission);
         $r->validate(['entry_kind' => 'nullable|in:'.implode(',', array_keys(NursingWorkspace::ENTRIES)), 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
         $admission->load(['patient', 'doctor.employee', 'secondaryDoctor.employee', 'department', 'bedAssignments.room', 'bedAssignments.bed', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
@@ -77,7 +77,7 @@ class NursingController extends Controller
             ->when($r->filled('from'), fn ($q) => $q->where('recorded_at', '>=', $r->from.' 00:00:00'))
             ->when($r->filled('to'), fn ($q) => $q->where('recorded_at', '<=', $r->to.' 23:59:59'))
             ->latest('recorded_at')->latest('id')->paginate(25)->withQueryString();
-        $can = fn ($page, $ability = 'can_view') => $this->access->can($r->user(), $page, $ability);
+        $can = fn ($page, $ability = 'can_view') => $this->access->canFor($r->user(), $admission, $page, $ability);
         $requests = $can('requests') ? NursingServiceRequest::where('inpatient_admission_id', $admission->id)->with(['items.order', 'items.reviewer', 'doctor.employee', 'author'])->latest('id')->paginate(15, ['*'], 'requests_page')->withQueryString() : null;
         $orders = $can('requests') ? ClinicalOrder::where('inpatient_admission_id', $admission->id)->where('patient_id', $admission->patient_id)->latest('id')->paginate(25, ['*'], 'orders_page')->withQueryString() : null;
         $notice = DB::table('nursing_stays')->where('inpatient_admission_id', $admission->id)->first();
@@ -85,7 +85,7 @@ class NursingController extends Controller
         $departments = Department::admission()->orderBy('name')->get();
         $assignedDoctors = $doctors->whereIn('id', array_filter([$admission->attending_doctor_id, $admission->secondary_doctor_id, $admission->intake_details['third_doctor_id'] ?? null]));
         $canTransfer = $can('chart', 'can_edit') && app(PermissionService::class)->can($r->user(), 'inpatient.current.index', 'can_edit');
-        $availableRooms = $canTransfer ? app(InpatientDirectory::class)->availableRooms($admission->id)->whereIn('id', $this->access->rooms($r->user())->pluck('id')) : collect();
+        $availableRooms = $canTransfer ? app(InpatientDirectory::class)->availableRooms($admission->id)->whereIn('id', $this->access->destinationRooms($r->user(), $admission)->pluck('id')) : collect();
         $stores = $can('requests') ? app(ClinicalCatalog::class)->stores($r->user()) : collect();
         $stay = app(AdmissionStaySummary::class)->summarize($admission, \Carbon\CarbonImmutable::now(config('app.timezone')));
         $doctorHistory = DB::table('nursing_doctor_transfers')->where('inpatient_admission_id', $admission->id)->latest('effective_at')->get();
@@ -116,7 +116,7 @@ class NursingController extends Controller
     /** Daily Activity Sheet for one admission and day (JSON for the sheet window). */
     public function activitySheet(Request $r, InpatientAdmission $admission, NursingActivitySheet $sheet)
     {
-        $this->access->authorize($r->user(), 'chart');
+        $this->access->authorize($r->user(), 'chart', 'can_view', $admission);
         $this->access->admission($r->user(), $admission);
         $date = $sheet->date($admission, $r->query('date'));
         return response()->json($this->sheetPayload($r, $admission, $sheet, $date, $sheet->readings($admission, $date)));
@@ -142,7 +142,7 @@ class NursingController extends Controller
                 'bed' => trim('Room '.($admission->currentBedAssignment?->room?->room_number ?? '—').' · Bed '.($admission->currentBedAssignment?->bed?->bed_number ?? '—'))],
             'date' => $date->toDateString(), 'date_label' => $date->format('D d/m/Y'), 'min_date' => $first->toDateString(), 'max_date' => $last->toDateString(),
             'readings' => $readings, 'version' => $sheet->version($readings),
-            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_create'),
+            'can_save' => $admission->status === 'active' && $this->access->canFor($r->user(), $admission, 'chart', 'can_create'),
             'urls' => ['sheet' => route('nursing.activity.show', $admission), 'save' => route('nursing.activity.store', $admission)],
         ];
     }
@@ -168,12 +168,12 @@ class NursingController extends Controller
     /** Transfer Patient window: free beds in the nurse's rooms, billing wards with their rates, and the reasons list. */
     public function transferPanel(Request $r, InpatientAdmission $admission)
     {
-        $this->access->authorize($r->user(), 'chart', 'can_edit');
+        $this->access->authorize($r->user(), 'chart', 'can_edit', $admission);
         \App\Services\Inpatient\InpatientAccess::authorize($r->user(), 'current', 'can_edit');
         $this->access->admission($r->user(), $admission, true);
         $admission->load(['patient', 'currentBedAssignment.room', 'currentBedAssignment.bed']);
         $current = $admission->currentBedAssignment;
-        $rooms = app(InpatientDirectory::class)->availableRooms($admission->id)->whereIn('id', $this->access->rooms($r->user())->pluck('id'));
+        $rooms = app(InpatientDirectory::class)->availableRooms($admission->id)->whereIn('id', $this->access->destinationRooms($r->user(), $admission)->pluck('id'));
         $rate = fn ($room) => 'USD '.$room->base_rate.' / '.str_replace('_', ' ', $room->billing_basis);
         return response()->json([
             'admission' => ['id' => $admission->id, 'number' => $admission->admission_number, 'patient' => $admission->patient->full_name, 'uhid' => $admission->patient->uhid,
@@ -191,7 +191,7 @@ class NursingController extends Controller
 
     public function transfer(Request $r, InpatientAdmission $admission)
     {
-        $this->access->authorize($r->user(), 'chart', 'can_edit');
+        $this->access->authorize($r->user(), 'chart', 'can_edit', $admission);
         // The Transfer Patient window transfers at the current time.
         if (!$r->filled('assigned_at')) $r->merge(['assigned_at' => now(config('app.timezone'))->format('Y-m-d H:i:s')]);
         return $this->mutation($r, function () use ($r, $admission) {
@@ -199,7 +199,7 @@ class NursingController extends Controller
                 \App\Models\Patient::whereKey($admission->patient_id)->lockForUpdate()->firstOrFail();
                 $a = InpatientAdmission::whereKey($admission->id)->lockForUpdate()->firstOrFail();
                 $this->access->admission($r->user(), $a, true);
-                abort_unless($this->access->rooms($r->user())->whereKey($r->integer('room_id'))->exists(), 403, 'Destination room is not assigned to you.');
+                abort_unless($this->access->destinationRooms($r->user(), $a)->whereKey($r->integer('room_id'))->exists(), 403, 'Destination room is not assigned to you.');
                 app(AdmissionService::class)->transfer($r->user(), $a, $r->all());
             }, 3);
         });
@@ -221,7 +221,7 @@ class NursingController extends Controller
     /** Change Doctor window: active doctors of the admission departments, with the current primary / secondary marked. */
     public function doctorPanel(Request $r, InpatientAdmission $admission)
     {
-        $this->access->authorize($r->user(), 'chart', 'can_edit');
+        $this->access->authorize($r->user(), 'chart', 'can_edit', $admission);
         \App\Services\Inpatient\InpatientAccess::authorize($r->user(), 'current', 'can_edit');
         $this->access->admission($r->user(), $admission, true);
         $departments = Department::admission()->pluck('name', 'id');
@@ -259,7 +259,7 @@ class NursingController extends Controller
     /** Discharge Intimation window. */
     public function dischargePanel(Request $r, InpatientAdmission $admission)
     {
-        $this->access->authorize($r->user(), 'chart');
+        $this->access->authorize($r->user(), 'chart', 'can_view', $admission);
         $this->access->admission($r->user(), $admission);
         $stay = DB::table('nursing_stays')->where('inpatient_admission_id', $admission->id)->first();
         $editor = $stay?->updated_by ? User::with('employee')->find($stay->updated_by) : null;
@@ -270,26 +270,26 @@ class NursingController extends Controller
                 'at' => !empty($stay?->expected_discharge_at) ? \Carbon\CarbonImmutable::parse($stay->expected_discharge_at, $tz)->format('Y-m-d\TH:i') : null,
                 'reason' => $stay->notice_reason ?? null, 'by' => $editor?->employee?->full_name ?? $editor?->username,
                 'updated' => !empty($stay?->updated_at) ? \Carbon\CarbonImmutable::parse($stay->updated_at)->timezone($tz)->format('d M Y H:i') : null],
-            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_edit'), 'url' => route('nursing.notice', $admission)]);
+            'can_save' => $admission->status === 'active' && $this->access->canFor($r->user(), $admission, 'chart', 'can_edit'), 'url' => route('nursing.notice', $admission)]);
     }
 
     /** Discharge Summary / General Template window. */
     public function documentPanel(Request $r, InpatientAdmission $admission, NursingDocuments $docs)
     {
-        $this->access->authorize($r->user(), 'chart');
+        $this->access->authorize($r->user(), 'chart', 'can_view', $admission);
         $this->access->admission($r->user(), $admission);
         $kind = $r->validate(['kind' => 'required|in:'.implode(',', array_keys(NursingDocuments::KINDS))])['kind'];
         $theme = app(\App\Services\ThemeService::class);
         return response()->json(['admission' => $this->header($admission), 'kind' => $kind, 'title' => NursingDocuments::KINDS[$kind],
             'templates' => $docs->templates($kind), 'documents' => $docs->documents($admission, $kind)->map(fn ($d) => (array) $d + ['label' => $d->title.' · '.\Carbon\CarbonImmutable::parse($d->updated_at)->timezone(config('app.timezone'))->format('d M Y H:i').' · '.$d->updated_by]),
-            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_create'), 'can_template' => $this->access->can($r->user(), 'chart', 'can_approve'),
+            'can_save' => $admission->status === 'active' && $this->access->canFor($r->user(), $admission, 'chart', 'can_create'), 'can_template' => $this->access->canFor($r->user(), $admission, 'chart', 'can_approve'),
             'print' => ['logo' => $theme->logoUrl(), 'hospital' => config('app.name')],
             'urls' => ['render' => route('nursing.documents.render', $admission), 'save' => route('nursing.documents.store', $admission), 'template' => route('nursing.templates.store')]]);
     }
 
     public function renderTemplate(Request $r, InpatientAdmission $admission, NursingDocuments $docs)
     {
-        $this->access->authorize($r->user(), 'chart');
+        $this->access->authorize($r->user(), 'chart', 'can_view', $admission);
         $this->access->admission($r->user(), $admission);
         $d = $r->validate(['kind' => 'required|in:'.implode(',', array_keys(NursingDocuments::KINDS)), 'template_id' => 'required|integer']);
         return response()->json($docs->render($r->user(), $admission, (int) $d['template_id'], $d['kind']));
@@ -312,13 +312,13 @@ class NursingController extends Controller
     /** Nursing Assessment Form, filled with the latest assessment of this admission. */
     public function assessmentPanel(Request $r, InpatientAdmission $admission, NursingAssessment $form)
     {
-        $this->access->authorize($r->user(), 'chart');
+        $this->access->authorize($r->user(), 'chart', 'can_view', $admission);
         $this->access->admission($r->user(), $admission);
         $latest = $form->latest($admission);
         return response()->json(['admission' => $this->header($admission), 'staff' => $this->staffName($r), 'now' => now(config('app.timezone'))->format('Y-m-d\TH:i'),
             'min' => $admission->admission_date->format('Y-m-d\TH:i'), 'values' => $latest?->content ?? (object) [],
             'last' => $latest ? $latest->recorded_at->format('d M Y H:i').' · '.($latest->author?->name ?? '') : null,
-            'can_save' => $admission->status === 'active' && $this->access->can($r->user(), 'chart', 'can_create'), 'url' => route('nursing.assessment.store', $admission)]);
+            'can_save' => $admission->status === 'active' && $this->access->canFor($r->user(), $admission, 'chart', 'can_create'), 'url' => route('nursing.assessment.store', $admission)]);
     }
 
     public function saveAssessment(Request $r, InpatientAdmission $admission, NursingAssessment $form)

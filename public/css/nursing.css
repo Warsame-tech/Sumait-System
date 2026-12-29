@@ -26,8 +26,10 @@
 .ns-sr-search button{width:48px;border:1px solid #c7d2dc;border-radius:0 17px 17px 0;background:#fff;color:#33495c;cursor:pointer;display:grid;place-items:center}
 .ns-sr-search button:disabled{background:#f3f5f7;color:#9aa8b4;cursor:not-allowed}
 .ns-sr-results{position:absolute;left:8px;right:8px;top:calc(100% - 4px);z-index:5;max-height:260px;overflow:auto;background:#fff;border:1px solid #c7d2dc;border-radius:6px;box-shadow:0 10px 26px #12304a2b;padding:4px}
-.ns-sr-result{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;padding:8px 10px;border:0;border-radius:4px;background:none;cursor:pointer;font-size:13px;color:#1f3447}
-.ns-sr-result:hover,.ns-sr-result:focus{background:#eef6f8;outline:none}
+.ns-sr-results .ns-sr-result{display:flex!important;flex-direction:row!important;align-items:center!important;width:100%!important;max-width:none!important;min-width:0!important;height:auto!important;min-height:0!important;margin:0!important;justify-content:space-between;gap:12px;text-align:left!important;padding:7px 10px!important;border:0!important;border-bottom:1px solid #edf1f4!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;cursor:pointer;font-size:13px!important;font-weight:400!important;line-height:1.4!important;text-transform:none!important;letter-spacing:0!important;color:#1f3447!important;white-space:nowrap!important}
+.ns-sr-results .ns-sr-result:last-child{border-bottom:0!important}
+.ns-sr-results .ns-sr-result span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-sr-results .ns-sr-result:hover,.ns-sr-results .ns-sr-result:focus{background:#eef6f8!important;outline:none}
 .ns-sr-result small{color:#5f7b8c;white-space:nowrap}
 .ns-sr-hint{padding:10px;color:#6a7f8f;font-size:13px;margin:0}
 .ns-sr-list{flex:1;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:8px;border-top:1px solid #e1e5e9}
@@ -138,9 +140,6 @@
 .ns-das .ns-das-table .ns-das-time input{width:100%!important;min-width:0!important}
 .ns-das .ns-das-cell>input,.ns-das .ns-das-bp input{flex:1 1 0;width:0!important;min-width:0!important}
 .ns-das .ns-das-bp{flex:1 1 0;min-width:0}
-/* Service Request and Patient Chart sit side by side. */
-.ns-row-actions{flex-wrap:wrap;gap:6px;min-width:250px}
-.ns-row-actions .ns-button{white-space:nowrap}
 /* Transfer Patient window */
 .ns-tp{width:min(1120px,96vw)}
 .ns-tp-body{flex:1;min-height:0;overflow:auto;padding:18px 30px 40px;display:flex;flex-direction:column;gap:10px}
@@ -153,9 +152,10 @@
 .ns-tp-hint{font-size:12px;color:#5a6f80}
 @media (max-width:720px){.ns-tp-row{grid-template-columns:1fr}}
 /* Nursing Dashboard windows: Change Doctor, Discharge Intimation, documents, assessment */
-.ns-row-actions{display:grid!important;grid-template-columns:repeat(4,max-content);min-width:0}
-.ns-row-actions .ns-button.ns-small{padding:5px 9px;font-size:12px;justify-content:center}
-@media (max-width:1400px){.ns-row-actions{grid-template-columns:repeat(2,max-content)}}
+/* Patient buttons: one horizontal row under each patient (Nursing and Doctor dashboards). */
+.ns-row-actions{display:flex!important;flex-wrap:nowrap!important;gap:5px;align-items:center;min-width:0;overflow-x:auto;padding-bottom:2px}
+.ns-row-actions .ns-button.ns-small{flex:0 0 auto;padding:5px 8px!important;font-size:11.5px!important;justify-content:center;white-space:nowrap}
+.ns-actions-row>td{padding-top:0!important;border-top:0!important}
 .ns-win{width:min(1000px,96vw)}
 .ns-win-body{flex:1;min-height:0;overflow:auto;padding:16px 26px 26px;display:flex;flex-direction:column;gap:12px}
 .ns-win-patient{margin:0;font-size:13px;color:#4f6577}

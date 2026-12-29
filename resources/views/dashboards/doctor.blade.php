@@ -253,7 +253,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 px-4 py-3">
                 <div>
                     <h2 class="text-sm font-bold text-[color:var(--theme-primary-ink)]">My Admitted Patients</h2>
-                    <p class="text-xs text-slate-600">Inpatients where you are an assigned doctor. Use Service Request to order services or approve nurse requests.</p>
+                    <p class="text-xs text-slate-600">Inpatients where you are an assigned doctor. Use the buttons under each patient: order services, chart, transfer, discharge and documents.</p>
                 </div>
                 <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[color:var(--theme-primary-ink)]">{{ $inpatients->count() }} admitted</span>
             </div>
@@ -264,11 +264,11 @@
                 <table class="doctor-inpatients-table w-full text-left text-sm">
                     <thead><tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
                         <th class="px-2 py-2">No.</th><th class="px-2 py-2">Admission</th><th class="px-2 py-2">UHID</th><th class="px-2 py-2">Patient Name</th>
-                        <th class="px-2 py-2">Room / Bed</th><th class="px-2 py-2">Admitted</th><th class="px-2 py-2">Waiting Your Approval</th><th class="px-2 py-2">Action</th>
+                        <th class="px-2 py-2">Room / Bed</th><th class="px-2 py-2">Admitted</th><th class="px-2 py-2">Waiting Your Approval</th>
                     </tr></thead>
                     <tbody>
                     @foreach($inpatients as $admission)
-                        <tr class="border-b border-slate-100">
+                        <tr>
                             <td class="px-2 py-2">{{ $loop->iteration }}</td>
                             <td class="px-2 py-2 font-semibold">{{ $admission->admission_number }}</td>
                             <td class="px-2 py-2">{{ $admission->patient?->uhid }}</td>
@@ -276,7 +276,8 @@
                             <td class="px-2 py-2">Room {{ $admission->currentBedAssignment?->room?->room_number ?? '—' }} · Bed {{ $admission->currentBedAssignment?->bed?->bed_number ?? '—' }}</td>
                             <td class="px-2 py-2">{{ $admission->admission_date?->format('d M Y H:i') }}</td>
                             <td class="px-2 py-2">@if($admission->awaiting_count)<span class="rounded-full bg-[var(--theme-accent)]/15 px-2 py-0.5 text-xs font-bold text-[color:var(--theme-accent-ink)]">{{ $admission->awaiting_count }}</span>@else<span class="text-slate-400">0</span>@endif</td>
-                            <td class="px-2 py-2"><button type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--theme-primary)] px-3 py-1.5 text-xs font-semibold text-white" data-service-request="{{ $admission->id }}"><i data-lucide="clipboard-plus" class="h-3.5 w-3.5"></i>Service Request</button></td>
+                        </tr>
+                        <tr class="ns-actions-row border-b border-slate-100"><td colspan="7" class="px-2 pb-3">@include('nursing._row-actions', ['a' => $admission, 'canRequests' => true, 'canChart' => true, 'canTransfer' => $inpatientTransfer ?? false])</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -291,6 +292,9 @@
         @push('scripts')<script src="{{ asset('js/nursing.js').'?v='.filemtime(public_path('js/nursing.js')) }}" defer></script>@endpush
         @include('nursing._service-modal', ['stores' => $stores ?? collect(), 'panelUrl' => route('clinical.doctor-inpatients.panel', 0), 'reloadOnChange' => true,
             'medNote' => 'Medicines you send go straight to Pharmacy for dispensing.'])
+        @include('nursing._activity-sheet')
+        @if($inpatientTransfer ?? false) @include('nursing._transfer-modal') @endif
+        @include('nursing._windows', ['can' => fn () => true, 'canTransfer' => $inpatientTransfer ?? false])
     @endif
 
     {{-- CONSULTATION DETAILS MODAL --}}

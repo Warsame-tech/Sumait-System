@@ -42,7 +42,7 @@ class NursingAssessment
 
     public function save(User $user, InpatientAdmission $hint, array $input): NursingEntry
     {
-        $this->access->authorize($user, 'chart', 'can_create');
+        $this->access->authorize($user, 'chart', 'can_create', $hint);
         $rules = ['request_key' => 'required|uuid', 'assessment_at' => 'required|date|before_or_equal:now',
             'pain_score' => 'nullable|integer|in:'.implode(',', array_keys(self::PAIN))];
         foreach (self::NUMBERS as $k => [, , $min, $max]) $rules[$k] = "nullable|numeric|between:$min,$max";

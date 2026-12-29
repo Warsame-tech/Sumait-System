@@ -251,6 +251,8 @@ class DashboardController extends Controller
                         ->where('nursing_service_requests.doctor_id', $doctor->id)])
                     ->latest('admission_date')->limit(100)->get();
                 $data['stores'] = $data['inpatients']->isEmpty() ? collect() : app(\App\Services\Clinical\ClinicalCatalog::class)->stores($user);
+                // Transfer Patient / Transfer Doctor follow the Inpatient → Current Inpatients edit permission, as for nurses.
+                $data['inpatientTransfer'] = app(\App\Services\PermissionService::class)->can($user, 'inpatient.current.index', 'can_edit');
             }
 
             if ($code === 'administration') {
