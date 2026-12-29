@@ -236,7 +236,6 @@ class DashboardController extends Controller
                 );
 
                 $data['doctor'] = $doctor;
-                $data['viewAsDoctors'] = $user->isSuperAdmin() && !$user->employee_id ? Doctor::selectable()->with('employee')->get()->sortBy(fn ($d) => $d->employee?->full_name)->values() : null;
                 $data['selectedDate'] = $selectedDate;
                 $data['doctorStatistics'] =
                     $this->doctorStatistics(
@@ -289,11 +288,6 @@ class DashboardController extends Controller
 
     private function authenticatedDoctor(User $user): Doctor
     {
-        // A Super Administrator without a doctor profile views the dashboard as a chosen doctor.
-        if ($user->isSuperAdmin() && !$user->employee_id) {
-            return app(\App\Services\Clinical\DoctorInpatientAccess::class)->adminDoctor(request()->integer('view_doctor') ?: null);
-        }
-
         $user->loadMissing('employee');
 
         if (!$user->employee) {

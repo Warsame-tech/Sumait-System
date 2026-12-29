@@ -44,16 +44,6 @@
             </div>
 
             <div class="flex flex-wrap gap-2">
-            @if(!empty($viewAsDoctors))
-            {{-- Super Administrator: view the dashboard as any doctor. --}}
-            <form method="get" class="inline-flex items-center gap-2 rounded-lg border border-[var(--theme-accent)] bg-white px-3 py-1.5 text-sm">
-                <label for="viewDoctor" class="font-semibold text-[color:var(--theme-accent-ink)]">Admin view as</label>
-                <select id="viewDoctor" name="view_doctor" onchange="this.form.submit()" class="rounded-md border border-slate-300 px-2 py-1 text-sm">
-                    @foreach($viewAsDoctors as $d)<option value="{{ $d->id }}" @selected($d->id === $doctor->id)>{{ $d->employee?->full_name }}</option>@endforeach
-                </select>
-                @if(request('date'))<input type="hidden" name="date" value="{{ request('date') }}">@endif
-            </form>
-            @endif
             @if($canViewPatients)<a href="{{ route('patients.index') }}" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[color:var(--theme-primary-ink)]">Patient Directory</a>@endif
             <button
                 type="button"
