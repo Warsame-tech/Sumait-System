@@ -95,6 +95,12 @@ class User extends Authenticatable
         return $this->group?->name === $groupName;
     }
 
+    /** The protected Super Administrator group (granted every page and dashboard, see the 2026_12_29_120000 migration). */
+    public function isSuperAdmin(): bool
+    {
+        return $this->group?->name === 'Super Administrator' && $this->isActive();
+    }
+
     // Check Whether User Has Employee Record
     public function hasEmployee(): bool
     {

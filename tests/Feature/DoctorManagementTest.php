@@ -336,7 +336,10 @@ test('doctor dashboard assignment and active clinical identity are mandatory for
     $employee = $this->doctor->employee;
     $employee->update(['employment_status' => 'suspended']); $this->user->unsetRelation('employee'); $assertDenied();
     $employee->update(['employment_status' => 'active']);
-    $this->user->update(['employee_id' => null]); $this->user->unsetRelation('employee'); $assertDenied();
+    // Without a doctor profile, a Super Administrator views the dashboard as a chosen doctor; anyone else is denied.
+    $this->user->update(['employee_id' => null]); $this->user->unsetRelation('employee');
+    $this->getJson(route('dashboards.doctor'))->assertOk()->assertSee('Admin view as');
+    $this->group->update(['name' => 'Clinic Supervisor']); $this->user->unsetRelation('group'); $assertDenied();
 });
 
 test('existing dashboards and assignment based switching remain available', function () {

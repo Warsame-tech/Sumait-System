@@ -444,3 +444,19 @@ test('assigned doctors use the patient chart windows from the doctor dashboard f
     expect($this->admission->currentBedAssignment()->sole()->bed_id)->toBe($free->id);
     $this->getJson(route('nursing.doctor.panel',$this->admission))->assertOk();
 });
+
+test('the super administrator is granted every page and views the doctor dashboard as a chosen doctor',function(){
+    $permissions=app(\App\Services\PermissionService::class);
+    Permission::where('group_id',$this->admin->group_id)->delete();
+    expect($permissions->can($this->admin,'nursing.access.index'))->toBeFalse();
+    (require database_path('migrations/2026_12_29_120000_grant_super_administrator_everything.php'))->up();
+    (require database_path('migrations/2026_12_29_120000_grant_super_administrator_everything.php'))->up();
+    expect(Permission::where('group_id',$this->admin->group_id)->count())->toBe(Submenu::count())
+        ->and($permissions->can($this->admin,'nursing.access.index','can_reverse'))->toBeTrue()
+        ->and($permissions->can($this->nurse,'nursing.access.index'))->toBeFalse();
+    $this->actingAs($this->admin)->get(route('nursing.dashboard.index'))->assertOk()->assertSee('data-transfer-patient="'.$this->admission->id.'"',false);
+    // Admin has no doctor profile: the Doctor Dashboard windows work as the chosen doctor.
+    $this->mock(\App\Services\DashboardAccessService::class,function($m){ $m->shouldReceive('isActiveUser')->andReturn(true); $m->shouldReceive('canAccess')->andReturn(true); });
+    $this->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertOk();
+    expect(session(\App\Services\Clinical\DoctorInpatientAccess::ADMIN_VIEW_KEY))->toBe($this->doctor->id);
+});
