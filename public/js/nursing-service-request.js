@@ -215,7 +215,7 @@
         for (const row of selected.values()) {
             if (row.kind === 'prescription' && (!row.quantity || !row.days || !String(row.instructions).trim())) { say('Enter quantity, days and instructions for every pharmacy item.', 'error'); return; }
         }
-        busy = true; refreshState(); say('Sending…');
+        busy = true; refreshState(); say('Approving…');
         const items = [...selected.values()].map((row) => Object.fromEntries(Object.entries(row).filter(([, v]) => v !== '' && v !== null)));
         try {
             await json(panel.urls.store, { method: 'POST', body: JSON.stringify({ request_key: requestKey, doctor_id: doctor.value, items }) });
@@ -223,7 +223,7 @@
             selected.clear(); list.querySelectorAll('.ns-sr-line').forEach((n) => n.remove());
             await loadPanel(panel.admission.id, false);
             const count = items.length + (items.length === 1 ? ' service' : ' services');
-            say(panel.auto_send ? count + ' sent to the service queues.' : count + ' requested. ' + (panel.can_approve ? 'Approve them on the right to send to the service queues.' : 'They now wait for approval.'), 'ok');
+            say(count + ' approved and sent to the service queues.', 'ok');
         } catch (error) { say(error.message, 'error'); }
         finally { busy = false; refreshState(); }
     });

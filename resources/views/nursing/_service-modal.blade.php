@@ -22,7 +22,7 @@
                     @php($stations = $stores->where('store_type', 'pharmacy')->values())
                     @foreach($stations as $store)<option value="{{ $store->id }}">{{ $stations->count() > 1 ? 'Pharmacy — '.$store->name : 'Pharmacy' }}</option>@endforeach
                 </select>
-                <button type="button" class="ns-sr-primary" id="nsSrSubmit" disabled>Send Request</button>
+                <button type="button" class="ns-sr-primary" id="nsSrSubmit" disabled>Approve</button>
             </div>
             <div class="ns-sr-search">
                 <input id="nsSrSearch" type="search" maxlength="100" placeholder="Search service name or code" autocomplete="off" aria-label="Search service">
@@ -32,7 +32,7 @@
             <div class="ns-sr-list" id="nsSrList" aria-live="polite">
                 <p class="ns-sr-empty" id="nsSrEmpty"><b>!</b> Please Add Service.</p>
             </div>
-            <p class="ns-sr-note" id="nsSrMedNote" hidden>{{ $medNote ?? 'Pharmacy requests stay unsent until the assigned doctor signs in and approves them.' }}</p>
+            <p class="ns-sr-note" id="nsSrMedNote" hidden>{{ $medNote ?? 'Approved medicines go straight to Pharmacy for dispensing under the selected ordering doctor.' }}</p>
         </section>
         <section class="ns-sr-right" id="nsSrGroups" aria-label="Requested services by category">
             @foreach(\App\Services\Nursing\NursingWorkspace::KINDS as $key => $label)

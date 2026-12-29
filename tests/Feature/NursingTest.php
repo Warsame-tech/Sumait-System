@@ -97,17 +97,16 @@ test('discharge intimation changes board status without discharge bed release or
     expect((bool)DB::table('nursing_stays')->value('discharge_notice'))->toBeFalse();
 });
 
-test('requests wait for approval then reach the existing admission order queue exactly once with no fake outpatient visit',function(){
+test('approve sends nursing requests straight to the existing admission order queue exactly once with no fake outpatient visit',function(){
     $oldVisit=Consultation::create(['consultation_no'=>'OLD-OPD','patient_id'=>$this->patient->id,'doctor_id'=>$this->doctor->id,'consultation_date'=>now()->subDays(10),'visit_type'=>'first_visit','status'=>'completed','consultation_fee'=>0,'discount_amount'=>0,'registered_by'=>$this->admin->id]);
     $old=ClinicalOrder::create(['consultation_id'=>$oldVisit->id,'patient_id'=>$this->patient->id,'doctor_id'=>$this->doctor->id,'kind'=>'procedure','selection_key'=>(string)$this->procedure,'details'=>['text'=>'Original outpatient procedure'],'submitted_by'=>$this->admin->id]);$original=$old->fresh()->getRawOriginal();
     $input=nursingRequestInput($this);$request=$this->workspace->request($this->nurse,$this->admission,$input);
-    expect($this->workspace->request($this->nurse,$this->admission,$input)->id)->toBe($request->id)->and(ClinicalOrder::count())->toBe(1);
+    // Approve is final: no second person approves, and sending the same request again changes nothing.
+    expect($this->workspace->request($this->nurse,$this->admission,$input)->id)->toBe($request->id)->and(ClinicalOrder::count())->toBe(2);
     $item=$request->items()->sole();
-    expect(fn()=>$this->workspace->review($this->nurse,$this->admission,$item,['version'=>1,'decision'=>'approve']))->toThrow(HttpException::class);
-    $approved=$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']);
-    $this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']);
-    $order=$approved->order;
-    expect($order->inpatient_admission_id)->toBe($this->admission->id)->and($order->consultation_id)->toBeNull()->and($order->reference)->toStartWith('IPD-PRO-')->and(ClinicalOrder::count())->toBe(2)
+    expect($item->status)->toBe('approved')->and($item->reviewed_by)->toBe($this->nurse->id)->and(AccountingAuditLog::where('action','service_approved')->count())->toBe(1);
+    $order=$item->order;
+    expect($order->inpatient_admission_id)->toBe($this->admission->id)->and($order->consultation_id)->toBeNull()->and($order->reference)->toStartWith('IPD-PRO-')->and($order->doctor_id)->toBe($this->doctor->id)->and($order->submitted_by)->toBe($this->nurse->id)
         ->and(Consultation::count())->toBe(1)->and(JournalEntry::count())->toBe(0)->and($old->fresh()->getRawOriginal())->toBe($original);
     $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('IPD-PRO-')->assertDontSee('Original outpatient procedure');
 });
@@ -122,12 +121,11 @@ test('invalid duplicate and unsupported service requests roll back the whole req
     $this->postJson(route('nursing.services.store',$this->admission),nursingRequestInput($this,['items'=>[['kind'=>'package','id'=>1]]]))->assertUnprocessable();
 });
 
-test('review checks ownership and cannot silently approve after the admission ends',function(){
-    $request=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this));$item=$request->items()->sole();
+test('services cannot be approved after the admission ends',function(){
     $this->admission->update(['status'=>'discharged','active_patient_id'=>null,'discharged_at'=>now()]);
-    expect(fn()=>$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']))->toThrow(HttpException::class);
+    expect(fn()=>$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this)))->toThrow(HttpException::class);
     expect(fn()=>$this->workspace->entry($this->nurse,$this->admission,nursingEntryInput()))->toThrow(HttpException::class);
-    expect(ClinicalOrder::count())->toBe(0);
+    expect(ClinicalOrder::count())->toBe(0)->and(NursingServiceRequest::count())->toBe(0);
     $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('The chart is read only.')->assertDontSee('Save Record');
 });
 
@@ -164,18 +162,14 @@ test('existing pathology and imaging masters feed their service queues and admis
     expect($summary['pending_count'])->toBe(2)->and($summary['charged'])->toBe('0.00');
 });
 
-test('medications require assigned prescriber approval and open the existing pharmacy dispensing page without a consultation',function(){
+test('approved medicines go straight to the existing pharmacy dispensing page without a consultation the existing pharmacy dispensing page without a consultation',function(){
     $category=\App\Models\ItemCategory::create(['name'=>'Nursing Test Medicines','code'=>'N-MED','is_active'=>true]);
     $medicine=\App\Models\Item::create(['item_code'=>'N-MED-1','name'=>'Existing master medicine','item_type'=>'medicine','unit'=>'Tablet','item_category_id'=>$category->id,'selling_price'=>'1.00','is_active'=>true,'is_stock_item'=>true]);
     $store=Store::create(['store_code'=>'N-PH','name'=>'Existing Pharmacy','store_type'=>'pharmacy','is_active'=>true]);
     $request=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this,['items'=>[['kind'=>'prescription','id'=>$medicine->id,'store_id'=>$store->id,'quantity'=>2,'days'=>1,'instructions'=>'Recorded prescriber instructions']]]));
-    $item=$request->items()->sole();
-    expect(fn()=>$this->workspace->review($this->admin,$this->admission,$item,['version'=>1,'decision'=>'approve']))->toThrow(HttpException::class);
-    $prescriber=User::create(['employee_id'=>$this->doctor->employee_id,'group_id'=>$this->nurse->group_id,'username'=>'assigned-prescriber','password'=>'password','is_active'=>true]);
-    nursingGrant($prescriber,'requests',['can_approve'=>true]);
-    DB::table('nursing_room_access')->insert(['user_id'=>$prescriber->id,'room_id'=>$this->room->id,'granted_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
-    $sent=$this->workspace->review($prescriber,$this->admission,$item,['version'=>1,'decision'=>'approve']);
-    expect($sent->order->consultation_id)->toBeNull()->and($sent->order->submitted_by)->toBe($prescriber->id)->and(DB::table('inventory_movements')->count())->toBe(0);
+    $sent=$request->items()->sole();
+    expect($sent->status)->toBe('approved')->and($sent->order->consultation_id)->toBeNull()->and($sent->order->doctor_id)->toBe($this->doctor->id)
+        ->and($sent->order->submitted_by)->toBe($this->nurse->id)->and(DB::table('inventory_movements')->count())->toBe(0);
     $this->seed(\Database\Seeders\PharmacyMenuSeeder::class);
     $inventoryMenu=Menu::firstOrCreate(['name'=>'Procurement'],['is_active'=>true]);
     $inventorySub=Submenu::create(['menu_id'=>$inventoryMenu->id,'name'=>'Inventory','route_name'=>'procurement.inventory.index','is_active'=>true]);
@@ -196,7 +190,7 @@ test('doctor transfer validates dependent doctors preserves original service own
     expect(fn()=>$this->workspace->transferDoctor($this->admin,$this->admission,array_replace($input,['request_key'=>(string)Str::uuid()])))->toThrow(HttpException::class);
 });
 
-test('service request window shows all eight categories and sends new service masters through approval to the order queue',function(){
+test('service request window shows all eight categories and sends new service masters to the order queue on approve',function(){
     (require database_path('migrations/2026_12_28_100000_add_ipd_service_masters.php'))->up();
     $ot=ClinicalTerm::create(['kind'=>'ot_procedure','name'=>'Appendectomy','code'=>'OT-1','name_key'=>'appendectomy','price'=>350,'is_active'=>true,'created_by'=>$this->admin->id]);
     $this->get(route('nursing.dashboard.index'))->assertOk()->assertSee('data-service-request="'.$this->admission->id.'"',false)->assertSee('Select Service')->assertSee('Please Add Service.');
@@ -207,17 +201,15 @@ test('service request window shows all eight categories and sends new service ma
     $this->postJson(route('nursing.services.store',$this->admission),nursingRequestInput($this,['items'=>[['kind'=>'ipd_package','id'=>$ot->id]]]))->assertStatus(422);
     $this->postJson(route('nursing.services.store',$this->admission),nursingRequestInput($this,['items'=>[['kind'=>'ot_procedure','id'=>$ot->id,'notes'=>'Booked for theatre']]]))->assertOk()->assertJsonPath('message','Saved successfully.');
     $item=NursingServiceItem::sole();
-    expect($item->kind)->toBe('ot_procedure')->and($item->details['text'])->toBe('Appendectomy')->and($item->details['request_notes'])->toBe('Booked for theatre');
+    expect($item->kind)->toBe('ot_procedure')->and($item->details['text'])->toBe('Appendectomy')->and($item->details['request_notes'])->toBe('Booked for theatre')->and($item->status)->toBe('approved');
     $panel=$this->getJson(route('nursing.services.panel',$this->admission))->assertOk();
-    expect(collect($panel->json('groups'))->firstWhere('kind','ot_procedure')['items'][0])->toMatchArray(['status'=>'requested','review_url'=>null]);
-    nursingGrant($this->nurse,'requests',['can_approve'=>true]);
-    $this->postJson(route('nursing.services.review',[$this->admission,$item]),['version'=>1,'decision'=>'approve'])->assertOk();
-    $order=$item->fresh()->order;
+    expect(collect($panel->json('groups'))->firstWhere('kind','ot_procedure')['items'][0])->toMatchArray(['status'=>'approved','review_url'=>null]);
+    $order=$item->order;
     expect($order->kind)->toBe('ot_procedure')->and($order->reference)->toStartWith('IPD-OTP-')->and($order->inpatient_admission_id)->toBe($this->admission->id)->and(JournalEntry::count())->toBe(0);
     expect(ClinicalOrder::QUEUES['procedure'])->toContain('ot_procedure');
     $this->get(route('nursing.chart.show',$this->admission))->assertOk()->assertSee('IPD-OTP-')->assertSee('OT Procedure');
 });
-test('assigned doctors send services from the doctor dashboard window without approval and review only requests addressed to them',function(){
+test('assigned doctors send services from the doctor dashboard window and review only older waiting requests addressed to them',function(){
     (require database_path('migrations/2026_12_28_100000_add_ipd_service_masters.php'))->up();
     $this->mock(\App\Services\DashboardAccessService::class,function($m){ $m->shouldReceive('isActiveUser')->andReturn(true); $m->shouldReceive('canAccess')->andReturn(true); });
     $visit=ClinicalTerm::create(['kind'=>'doctor_visit','name'=>'Ward round','code'=>'DV-1','name_key'=>'ward round','price'=>10,'is_active'=>true,'created_by'=>$this->admin->id]);
@@ -225,7 +217,10 @@ test('assigned doctors send services from the doctor dashboard window without ap
     $otherEmployee=Employee::create(['employee_no'=>'NUR-DOC3','first_name'=>'Other','last_name'=>'Doctor','sex'=>'male','phone'=>'0','employment_status'=>'active','department_id'=>$this->dept->id,'job_type_id'=>1,'job_function_id'=>1,'branch_id'=>1,'designation_id'=>1]);
     $other=Doctor::create(['employee_id'=>$otherEmployee->id,'consultation_fee'=>0,'is_active'=>true]);
     $otherUser=User::create(['employee_id'=>$otherEmployee->id,'group_id'=>$this->nurse->group_id,'username'=>'other-doctor','password'=>'password','is_active'=>true]);
-    $nurseItem=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this))->items()->sole();
+    // Requests saved before Approve became final still wait for review.
+    $waiting=function($doctor,$kind,$id){ $r=NursingServiceRequest::create(['request_key'=>(string)Str::uuid(),'inpatient_admission_id'=>$this->admission->id,'doctor_id'=>$doctor->id,'payload_hash'=>'legacy','requested_by'=>$this->nurse->id]);
+        $text=$kind==='procedure'?'Existing procedure':'Ward round'; return $r->items()->create(['kind'=>$kind,'service_id'=>$id,'details'=>['text'=>$text,'request_notes'=>'']])->fresh(); };
+    $nurseItem=$waiting($this->doctor,'procedure',$this->procedure);
     // An unassigned doctor and a user without a doctor record see nothing.
     $this->actingAs($otherUser)->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertForbidden();
     $this->postJson(route('clinical.doctor-inpatients.store',$this->admission),['request_key'=>(string)Str::uuid(),'items'=>[['kind'=>'doctor_visit','id'=>$visit->id]]])->assertForbidden();
@@ -244,7 +239,7 @@ test('assigned doctors send services from the doctor dashboard window without ap
     expect($nurseItem->fresh()->status)->toBe('approved')->and($nurseItem->fresh()->order->reference)->toStartWith('IPD-PRO-');
     // A nurse request naming the second doctor is not this doctor's to review.
     $this->admission->update(['secondary_doctor_id'=>$other->id]);
-    $otherItem=$this->workspace->request($this->nurse,$this->admission,nursingRequestInput($this,['doctor_id'=>$other->id,'items'=>[['kind'=>'doctor_visit','id'=>$visit->id]]]))->items()->sole();
+    $otherItem=$waiting($other,'doctor_visit',$visit->id);
     $panel=$this->actingAs($doctorUser)->getJson(route('clinical.doctor-inpatients.panel',$this->admission))->assertOk();
     expect(collect(collect($panel->json('groups'))->firstWhere('kind','doctor_visit')['items'])->firstWhere('id',$otherItem->id)['review_url'])->toBeNull();
     $this->postJson(route('clinical.doctor-inpatients.review',[$this->admission,$otherItem]),['version'=>1,'decision'=>'approve'])->assertForbidden();

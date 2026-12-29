@@ -72,7 +72,8 @@ class NursingWorkspace
         }, 3);
     }
 
-    /** With $asDoctor the doctor orders for themself: the request names them and is approved and sent at once. */
+    /** Approve in the Service Request window is final: every requested service is approved and sent to its queue at once.
+     *  With $asDoctor the doctor orders for themself and the request names them. */
     public function request(User $user, InpatientAdmission $hint, array $input, ?Doctor $asDoctor = null): NursingServiceRequest
     {
         if ($asDoctor) $input['doctor_id'] = $asDoctor->id;
@@ -107,7 +108,7 @@ class NursingWorkspace
                 $request->items()->create(['kind' => $line['kind'], 'service_id' => $line['id'], 'details' => $details]);
             }
             $this->audit($user, 'services_requested', $request, ['admission_id' => $a->id, 'item_count' => count($d['items']), 'doctor_id' => $d['doctor_id'], 'by_doctor' => (bool) $asDoctor]);
-            if ($asDoctor) foreach ($request->items()->get() as $item) $this->decide($user, $a, $item, 'approve', null);
+            foreach ($request->items()->get() as $item) $this->decide($user, $a, $item, 'approve', null);
             return $request;
         }, 3);
     }
@@ -141,11 +142,7 @@ class NursingWorkspace
         abort_unless($item->status === 'requested', 422, 'This request has already been reviewed.');
         $order = null;
         if ($decision === 'approve') {
-            $doctor = $this->orderingDoctor($a, $request->doctor_id);
-            // Medication orders require the assigned prescriber's signed-in account.
-            if ($item->kind === 'prescription') {
-                abort_unless((int) $user->employee_id === (int) $doctor->employee_id, 403, 'The assigned prescribing doctor must sign in to approve this medication request.');
-            }
+            $this->orderingDoctor($a, $request->doctor_id);
             // Revalidate availability in existing masters, preserving the requested snapshot.
             app(ClinicalCatalog::class)->resolve($user, $item->kind, ['id' => $item->service_id] + $item->details);
             $order = ClinicalOrder::where('inpatient_admission_id', $a->id)->where('kind', $item->kind)->where('selection_key', (string) $item->service_id)
