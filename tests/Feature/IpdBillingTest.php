@@ -163,7 +163,13 @@ test('payments, refunds and Discharge Approval show paid or not and post to acco
     $pay('3.00','refund')->assertSessionHasErrors();
     $pay('2.00','refund')->assertSessionHasNoErrors();
     expect($summary()['status'])->toBe('paid');
-    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertSee('Discharge Approval')->assertSee('Refund paid')->assertSee('Room and Bed Revenue');
+    // Paid, but no Discharge Intimation from the doctor or nurse yet: the button is off and approval is refused.
+    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertSee('Refund paid')->assertSee('Room and Bed Revenue')
+        ->assertSee('has not sent the Discharge Intimation')->assertDontSee('data-open="ibDischarge"',false);
+    $approve()->assertSessionHasErrors(['bill'=>'No Discharge Intimation yet. The doctor or nurse must send the Discharge Intimation first.']);
+    expect($this->admission->fresh()->status)->toBe('active');
+    DB::table('nursing_stays')->insert(['inpatient_admission_id'=>$this->admission->id,'discharge_notice'=>true,'expected_discharge_at'=>now(),'notice_reason'=>'Recovered','updated_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertSee('data-open="ibDischarge"',false)->assertDontSee('has not sent the Discharge Intimation');
     $approve()->assertSessionHasNoErrors();
     $a=$this->admission->fresh(); $bill=IpdBill::first();
     expect($a->status)->toBe('discharged')->and($a->discharged_at)->not->toBeNull()->and($a->currentBedAssignment)->toBeNull()

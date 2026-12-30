@@ -220,6 +220,8 @@ class IpdBillService
         return DB::transaction(function () use ($user, $hint, $d) {
             $admission = $this->locked($hint);
             abort_unless($admission->status === 'active', 422, 'This patient is already discharged.');
+            // Only patients the doctor or nurse has sent a Discharge Intimation for can be discharged.
+            abort_unless(self::hasDischargeIntimation($admission, true), 422, 'No Discharge Intimation yet. The doctor or nurse must send the Discharge Intimation first.');
             $bill = $this->lockedBill($user, $admission, (int) $d['version']);
             $now = CarbonImmutable::now(config('app.timezone'));
             $built = $this->build($admission, $now);
@@ -242,6 +244,13 @@ class IpdBillService
             InpatientAccess::audit($user, 'ipd_discharge_approved', $bill, ['summary' => $summary, 'journal' => $journal?->journal_number]);
             return $bill->fresh();
         }, 3);
+    }
+
+    /** True when the doctor or nurse has sent a Discharge Intimation (Nursing → Discharge Intimation) for this admission. */
+    public static function hasDischargeIntimation(InpatientAdmission $admission, bool $lock = false): bool
+    {
+        return DB::table('nursing_stays')->where('inpatient_admission_id', $admission->id)->where('discharge_notice', true)
+            ->when($lock, fn ($q) => $q->lockForUpdate())->exists();
     }
 
     /** The accounts IPD Billing posts to, from Accounting Settings (null when not set correctly). */

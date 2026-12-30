@@ -21,7 +21,10 @@
     <header class="ib-head">
         <div class="ib-title"><a class="ib-back" href="{{ route('inpatient.billing.index') }}" title="Back to IPD Billing list"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back to IPD Billing list</span></a><h1>IPD Billing</h1></div>
         <div class="ib-toolbar">
-            @if($active && $canApprove)<button type="button" class="ib-btn" data-open="ibDischarge">Discharge Approval</button>@endif
+            @if($active && $canApprove)
+                @if($notice)<button type="button" class="ib-btn" data-open="ibDischarge">Discharge Approval</button>
+                @else<button type="button" class="ib-btn" disabled aria-disabled="true" title="Waiting for the Discharge Intimation from the doctor or nurse.">Discharge Approval</button>@endif
+            @endif
             @if($active && $canPay && $s['balance'] > 0)<button type="button" class="ib-btn" data-open="ibPayment">Take Payment</button>@endif
             @if($active && $canPay && $s['refund_due'] > 0)<button type="button" class="ib-btn" data-open="ibRefund">Pay Refund</button>@endif
             <a class="ib-btn" href="{{ route('inpatient.billing.show', [$admission, 'print' => 'breakup']) }}" target="_blank" rel="noopener">Bill Breakup</a>
@@ -47,6 +50,7 @@
 
     @if(session('success'))<div class="ib-alert ib-alert-ok" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="ib-alert ib-alert-error" role="alert">{{ $errors->first() }}</div>@endif
+    @if($active && ! $notice)<div class="ib-alert ib-alert-warn">Discharge Approval is off: the doctor or nurse has not sent the Discharge Intimation for this patient yet.</div>@endif
     @foreach($notes as $note)<div class="ib-alert ib-alert-warn">{{ $note }}</div>@endforeach
 
     <div class="ib-grid">
@@ -182,7 +186,7 @@
     @endforeach
     @endif
 
-    @if($active && $canApprove)
+    @if($active && $canApprove && $notice)
     <dialog class="ib-dialog" id="ibDischarge" aria-labelledby="ibDischargeTitle">
         <header><h2 id="ibDischargeTitle">Discharge Approval</h2><button type="button" data-close aria-label="Close">×</button></header>
         <form method="post" action="{{ route('inpatient.billing.discharge', $admission) }}" onsubmit="return confirm('Approve the discharge? The bill becomes final and cannot be changed.')">
