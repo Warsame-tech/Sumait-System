@@ -192,3 +192,16 @@ test('payments need the IPD Billing post permission and discharge needs approve'
     $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertDontSee('Take Payment')->assertDontSee('data-open="ibDischarge"',false);
     expect(\App\Models\JournalEntry::count())->toBe(0);
 });
+
+test('a pharmacy balance collected later at Pharmacy is no longer owed on the IPD bill',function(){
+    DB::statement('PRAGMA foreign_keys = OFF');
+    $sale=DB::table('pharmacy_sales')->insertGetId(['request_key'=>(string)Str::uuid(),'source'=>'prescription','sale_date'=>'2026-12-22','store_id'=>1,'patient_id'=>$this->patient->id,
+        'gross_amount'=>'1.00','discount_amount'=>'0.00','net_amount'=>'1.00','paid_amount'=>'0.00','outstanding_amount'=>'1.00','cost_total'=>'0.50','status'=>'finalized','created_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+    DB::table('pharmacy_sale_items')->insert(['pharmacy_sale_id'=>$sale,'item_id'=>1,'clinical_order_id'=>$this->medicine->id,'item_name'=>'Paracetamol 500mg','unit'=>'tab','quantity'=>1,
+        'unit_selling_price'=>'1.00','gross_amount'=>'1.00','discount_amount'=>'0.00','net_amount'=>'1.00','cost_total'=>'0.50','created_at'=>now(),'updated_at'=>now()]);
+    $summary=fn()=>app(\App\Services\Inpatient\IpdBillService::class)->build($this->admission->fresh())['summary'];
+    expect($summary()['pharmacy_due'])->toBe(100)->and($summary()['pharmacy_paid'])->toBe(0);
+    DB::table('pharmacy_payments')->insert(['request_key'=>(string)Str::uuid(),'pharmacy_sale_id'=>$sale,'amount'=>'1.00','account_id'=>1,'created_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+    expect($summary()['pharmacy_due'])->toBe(0)->and($summary()['pharmacy_paid'])->toBe(100);
+    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertDontSee('Pharmacy Balance');
+});

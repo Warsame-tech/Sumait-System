@@ -118,8 +118,10 @@ class IpdBillService
         }
         // Pharmacy payments already collected for these sales.
         foreach ($sold->flatten()->pluck('sale')->unique('id') as $sale) {
-            $pharmacyPaid += min($this->cents($sale->paid_amount), $this->cents($sale->net_amount));
-            $pharmacyDue += max(0, $this->cents($sale->outstanding_amount ?? 0));
+            // Paid at the sale plus later collections at Pharmacy (Pharmacy → sale → Collect outstanding).
+            $totals = app(\App\Services\Pharmacy\Dispensing::class)->totals($sale);
+            $pharmacyPaid += min($this->cents($sale->paid_amount) + $this->cents($totals['collected']), $this->cents($sale->net_amount));
+            $pharmacyDue += $this->cents($totals['due']);
         }
 
         // Services added on the bill.
