@@ -60,6 +60,7 @@ class IpdBillingController extends Controller
         $data['canPay'] = IpdBillService::can($r->user(), 'can_post');
         $data['canApprove'] = IpdBillService::can($r->user(), 'can_approve');
         $data['accounts'] = $this->bills->accounts();
+        $data['labClearance'] = \Illuminate\Support\Facades\Schema::hasTable('lab_discharge_clearances') ? \App\Services\Pathology\LabWorkflow::clearance($admission) : null;
         $data['notice'] = DB::table('nursing_stays')->where('inpatient_admission_id', $admission->id)->where('discharge_notice', true)->first();
         return view('inpatient.billing.show', $data);
     }

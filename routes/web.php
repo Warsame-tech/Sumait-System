@@ -2,6 +2,7 @@
 require __DIR__.'/pharmacy.php';
 require __DIR__.'/inpatient.php';
 require __DIR__.'/nursing.php';
+require __DIR__.'/pathology.php';
 
 use App\Http\Controllers\Accounting\AccountingPeriodController;
 use App\Http\Controllers\Accounting\AccountingSettingController;
