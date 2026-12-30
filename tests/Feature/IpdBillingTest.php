@@ -25,6 +25,7 @@ beforeEach(function () {
     $reception=Group::create(['name'=>'Receptionist','is_active'=>true]);
     // The billing migration adds Inpatient → IPD Billing and grants it now that the menu and groups exist.
     (require database_path('migrations/2026_12_30_100000_create_ipd_billing.php'))->up();
+    (require database_path('migrations/2026_12_30_120000_ipd_bill_payments_and_discharge.php'))->up();
     $this->reception=User::create(['group_id'=>$reception->id,'username'=>'reception','password'=>'password','is_active'=>true]);
     $dept=Department::create(['code'=>'GEN','name'=>'General Surgery','department_type'=>'clinical','has_admission'=>true,'has_consultation'=>true,'is_active'=>true]);
     foreach(['job_types','job_functions','branches','designations'] as $table)DB::table($table)->insert($table==='job_types'?['name'=>'Test']:['name'=>'Test','code'=>'GEN']);
@@ -104,4 +105,90 @@ test('IPD Billing follows its permission row',function(){
     $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertDontSee('Add Service')->assertDontSee('id="ibDiscount"',false);
     $this->post(route('inpatient.billing.save',$this->admission),['version'=>0])->assertForbidden();
     $this->post(route('inpatient.billing.services.store',$this->admission),['version'=>0,'category'=>'diet','description'=>'Meal','unit_price'=>'1.00','quantity'=>1])->assertForbidden();
+});
+
+function ipdBillingAccounts(): array
+{
+    $type=fn($category,$balance)=>\App\Models\AccountType::create(['code'=>strtoupper(substr($category,0,3)),'name'=>$category,'category'=>$category,'normal_balance'=>$balance,'is_active'=>true]);
+    [$asset,$liability,$revenue]=[$type('asset','debit'),$type('liability','credit'),$type('revenue','credit')];
+    $account=fn($code,$name,$t,$balance,$extra=[])=>\App\Models\Account::create(['account_code'=>$code,'account_name'=>$name,'account_type_id'=>$t->id,'normal_balance'=>$balance,'is_active'=>true,'is_postable'=>true,'is_contra'=>false]+$extra);
+    $cash=$account('110101','Cash on Hand',$asset,'debit');
+    $account('210105','Patient Advances and Deposits',$liability,'credit');
+    $account('410000','Clinical Service Revenue',$revenue,'credit',['is_postable'=>false]);
+    $account('440000','Other Operating Revenue',$revenue,'credit',['is_postable'=>false]);
+    \App\Models\AccountingSetting::create(['setting_group'=>'receipts','setting_key'=>'receipt_account','service_area'=>'general','account_id'=>$cash->id,'is_active'=>true,'is_default'=>true]);
+    test()->seed([\Database\Seeders\InpatientDepositAccountingSeeder::class,\Database\Seeders\InpatientBillingAccountSeeder::class]);
+    \App\Models\Currency::create(['code'=>'USD','name'=>'US Dollar','is_active'=>true,'decimal_places'=>2]);
+    $year=\App\Models\FiscalYear::create(['code'=>'2026','name'=>'2026','start_date'=>'2026-01-01','end_date'=>'2026-12-31','status'=>'open','is_current'=>true]);
+    \App\Models\AccountingPeriod::create(['fiscal_year_id'=>$year->id,'period_number'=>12,'code'=>'IPD-DEC','name'=>'December','start_date'=>'2026-12-01','end_date'=>'2026-12-31','status'=>'open']);
+    return ['cash'=>$cash->id]+\App\Models\Account::pluck('id','account_code')->all();
+}
+
+test('the account seeder creates the missing IPD accounts once and maps them',function(){
+    $ids=ipdBillingAccounts();
+    test()->seed(\Database\Seeders\InpatientBillingAccountSeeder::class);
+    $map=\App\Models\AccountingSetting::where('setting_group','inpatient')->get()->keyBy('setting_key');
+    expect($map)->toHaveCount(8)->and($map['bed_revenue_account']->account->account_code)->toBe('410106')
+        ->and($map['discount_account']->service_area)->toBe('inpatient')->and($map['discount_account']->account->is_contra)->toBeTrue()
+        ->and(\App\Models\Account::where('account_code','440205')->value('normal_balance'))->toBe('debit')
+        ->and(\App\Models\Account::where('account_code','410106')->value('parent_id'))->toBe($ids['410000']);
+    $accounts=app(\App\Services\Inpatient\IpdBillService::class)->accounts();
+    expect($accounts['revenue']['bed']['account'])->toContain('Room and Bed Revenue')->and($accounts['revenue']['laboratory']['account'])->toBeNull()
+        ->and($accounts['advances_id'])->toBe($ids['210105'])->and($accounts['discount_id'])->toBe($ids['440205']);
+});
+
+test('payments, refunds and Discharge Approval show paid or not and post to accounting',function(){
+    $ids=ipdBillingAccounts();
+    $svc=app(\App\Services\Inpatient\IpdBillService::class);
+    $summary=fn()=>$svc->build($this->admission->fresh())['summary'];
+    $pay=fn($amount,$kind='payment')=>$this->post(route('inpatient.billing.payments.store',$this->admission),['request_key'=>(string)Str::uuid(),'kind'=>$kind,'amount'=>$amount,'receipt_account_id'=>$ids['cash']]);
+    $approve=fn()=>$this->post(route('inpatient.billing.discharge',$this->admission),['version'=>IpdBill::first()?->version ?? 0]);
+    $s=$summary(); $total=$s['hospital'];
+    expect($s['status'])->toBe('unpaid')->and($total)->toBe($s['patient'])->and($total)->toBeGreaterThanOrEqual(1500);
+    $this->get(route('inpatient.billing.index'))->assertSee('Unpaid')->assertSee('Due $');
+    $approve()->assertSessionHasErrors();
+    $pay(\App\Models\Consultation::asMoney($total+1))->assertSessionHasErrors();
+    $pay('10.00')->assertSessionHasNoErrors();
+    expect($summary()['status'])->toBe('partly')->and($summary()['balance'])->toBe($total-1000);
+    $journal=\App\Models\JournalEntry::where('source_type','inpatient_bill_payment')->sole();
+    expect($journal->lines()->where('account_id',$ids['cash'])->value('debit'))->toBe('10.00')
+        ->and($journal->lines()->where('account_id',$ids['210105'])->value('credit'))->toBe('10.00');
+    $pay(\App\Models\Consultation::asMoney($total-1000))->assertSessionHasNoErrors();
+    expect($summary()['status'])->toBe('paid');
+    $this->get(route('inpatient.billing.index'))->assertSee('Paid');
+    // A discount after full payment leaves money to give back.
+    $this->post(route('inpatient.billing.save',$this->admission),['version'=>IpdBill::first()?->version ?? 0,'discounts'=>['order:'.$this->visit->id=>'2.00'],'discount_reason'=>'Staff family'])->assertSessionHasNoErrors();
+    expect($summary()['status'])->toBe('refund')->and($summary()['refund_due'])->toBe(200);
+    $approve()->assertSessionHasErrors();
+    $pay('3.00','refund')->assertSessionHasErrors();
+    $pay('2.00','refund')->assertSessionHasNoErrors();
+    expect($summary()['status'])->toBe('paid');
+    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertSee('Discharge Approval')->assertSee('Refund paid')->assertSee('Room and Bed Revenue');
+    $approve()->assertSessionHasNoErrors();
+    $a=$this->admission->fresh(); $bill=IpdBill::first();
+    expect($a->status)->toBe('discharged')->and($a->discharged_at)->not->toBeNull()->and($a->currentBedAssignment)->toBeNull()
+        ->and(\App\Models\Bed::first()->status)->toBe('available')->and($bill->status)->toBe('finalized')->and($bill->final_snapshot['summary']['status'])->toBe('final');
+    $final=$bill->finalJournal;
+    $bed=$bill->final_snapshot['sections']['bed']['amount'];
+    expect($final->source_type)->toBe('inpatient_bill_final')->and($final->total_debit)->toBe($final->total_credit)
+        ->and($final->lines()->where('account_id',$ids['210105'])->value('debit'))->toBe(\App\Models\Consultation::asMoney($total-200))
+        ->and($final->lines()->where('account_id',$ids['440205'])->value('debit'))->toBe('2.00')
+        ->and($final->lines()->where('account_id',$ids['410106'])->value('credit'))->toBe($bed?\App\Models\Consultation::asMoney($bed):null)
+        ->and($final->lines()->where('account_id',$ids['410104'])->value('credit'))->toBe('5.00')
+        ->and($final->lines()->where('account_id',$ids['410108'])->value('credit'))->toBe('10.00');
+    // A final bill cannot change.
+    $pay('1.00')->assertSessionHasErrors();
+    $approve()->assertSessionHasErrors();
+    $this->post(route('inpatient.billing.services.store',$this->admission),['version'=>$bill->version,'category'=>'diet','description'=>'Meal','unit_price'=>'1.00','quantity'=>1])->assertSessionHasErrors();
+    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertSee('Paid · Discharged')->assertDontSee('Take Payment')->assertDontSee('>Add Service</button>',false)->assertDontSee('>Discharge Approval</button>',false);
+    $this->get(route('inpatient.billing.index',['state'=>'discharged']))->assertSee($a->admission_number)->assertSee('View Bill');
+});
+
+test('payments need the IPD Billing post permission and discharge needs approve',function(){
+    $ids=ipdBillingAccounts();
+    Permission::where('group_id',$this->reception->group_id)->update(['can_post'=>false,'can_approve'=>false]);
+    $this->post(route('inpatient.billing.payments.store',$this->admission),['request_key'=>(string)Str::uuid(),'kind'=>'payment','amount'=>'1.00','receipt_account_id'=>$ids['cash']])->assertForbidden();
+    $this->post(route('inpatient.billing.discharge',$this->admission),['version'=>0])->assertForbidden();
+    $this->get(route('inpatient.billing.show',$this->admission))->assertOk()->assertDontSee('Take Payment')->assertDontSee('data-open="ibDischarge"',false);
+    expect(\App\Models\JournalEntry::count())->toBe(0);
 });

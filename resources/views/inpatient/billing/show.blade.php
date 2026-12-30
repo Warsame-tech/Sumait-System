@@ -8,13 +8,22 @@
     $s = $summary;
     $version = $bill?->version ?? 0;
     $category = ($admission->intake_details['billing_category'] ?? 'self_pay') === 'company' ? 'Company' : 'Self-pay';
+    $final = (bool) $bill?->isFinal();
+    $active = $admission->status === 'active' && ! $final;
+    if (! $active) { $canEdit = false; $canCreate = false; }
+    $status = $s['status'] ?? 'unpaid';
+    $statusLabel = \App\Services\Inpatient\IpdBillService::STATUS[$status] ?? $status;
+    $settled = ($s['balance'] ?? 0) === 0 && ($s['refund_due'] ?? 0) === 0 && ($s['pharmacy_due'] ?? 0) === 0;
+    $receipts = $accounts['receipts'] ?? [];
 @endphp
 @section('content')
 <div class="ib-page" id="ibPage">
     <header class="ib-head">
         <div><h1>IPD Billing</h1><small><a class="ib-link" href="{{ route('inpatient.billing.index') }}">← Back to IPD Billing list</a></small></div>
         <div class="ib-toolbar">
-            <button type="button" class="ib-btn" disabled title="Final payment and discharge approval come in the next step.">Discharge Approval <span class="ib-note" style="color:#fff">(next step)</span></button>
+            @if($active && $canApprove)<button type="button" class="ib-btn" data-open="ibDischarge">Discharge Approval</button>@endif
+            @if($active && $canPay && $s['balance'] > 0)<button type="button" class="ib-btn" data-open="ibPayment">Take Payment</button>@endif
+            @if($active && $canPay && $s['refund_due'] > 0)<button type="button" class="ib-btn" data-open="ibRefund">Pay Refund</button>@endif
             <a class="ib-btn" href="{{ route('inpatient.billing.show', [$admission, 'print' => 'breakup']) }}" target="_blank" rel="noopener">Bill Breakup</a>
             <a class="ib-btn" href="{{ route('inpatient.billing.show', [$admission, 'print' => 'provisional']) }}" target="_blank" rel="noopener">Provisional Bill</a>
             @if($canCreate)<button type="button" class="ib-btn" data-add-service>Add Service</button>@endif
@@ -32,7 +41,8 @@
         <div><b>Admission Date:</b>{{ $admission->admission_date->format('d/m/Y H:i') }}</div>
         <div><b>Doctor:</b>{{ $admission->doctor?->employee?->full_name ?? '—' }}</div>
         <div><b>Department:</b>{{ $admission->department?->name ?? '—' }}</div>
-        <div><b>Status:</b>{{ $admission->status === 'discharged' ? 'Discharged' : ($notice ? 'Discharge intimation'.($notice->expected_discharge_at ? ' · '.\Carbon\CarbonImmutable::parse($notice->expected_discharge_at)->format('d/m/Y H:i') : '') : 'Admitted') }}</div>
+        <div><b>Status:</b>{{ $admission->status === 'discharged' ? 'Discharged'.($admission->discharged_at ? ' · '.$admission->discharged_at->timezone(config('app.timezone'))->format('d/m/Y H:i') : '') : ($notice ? 'Discharge intimation'.($notice->expected_discharge_at ? ' · '.\Carbon\CarbonImmutable::parse($notice->expected_discharge_at)->format('d/m/Y H:i') : '') : 'Admitted') }}</div>
+        <div><b>Payment:</b><span class="ib-pay ib-pay-{{ $status }}">{{ $statusLabel }}</span></div>
     </section>
 
     @if(session('success'))<div class="ib-alert ib-alert-ok" role="status">{{ session('success') }}</div>@endif
@@ -101,22 +111,99 @@
                     <tr><td>Discount Amount</td><td>{{ $m($s['discount']) }}</td></tr>
                     <tr><td>Company Payment Amount</td><td>{{ $m($s['company']) }}</td></tr>
                     <tr><td>Patient Payment Amount</td><td>{{ $m($s['patient']) }}</td></tr>
-                    <tr><td>Deposit Amount</td><td>{{ $m($s['deposit']) }}</td></tr>
                     <tr><td>Paid at Pharmacy</td><td>{{ $m($s['pharmacy_paid']) }}</td></tr>
+                    @if($s['pharmacy_due'] > 0)<tr><td>Pharmacy Balance <small class="ib-note">(pay at Pharmacy)</small></td><td>{{ $m($s['pharmacy_due']) }}</td></tr>@endif
+                    <tr><td>Hospital Charges <small class="ib-note">(pay here)</small></td><td>{{ $m($s['hospital']) }}</td></tr>
+                    <tr><td>Deposit Amount</td><td>{{ $m($s['deposit']) }}</td></tr>
                     <tr><td>Settlement Receipt Amount</td><td>{{ $m($s['settlement']) }}</td></tr>
                     <tr><td>Settlement Refund Amount</td><td>{{ $m($s['refund']) }}</td></tr>
                     @if($s['refund_due'] > 0)
                         <tr class="ib-due"><td>Refund Due to Patient</td><td>$ {{ $m($s['refund_due']) }}</td></tr>
                     @else
-                        <tr class="ib-due"><td>Net Billable Amount</td><td>$ {{ $m($s['balance']) }}</td></tr>
+                        <tr class="ib-due"><td>Balance Due</td><td>$ {{ $m($s['balance']) }}</td></tr>
                     @endif
+                    <tr><td>Payment Status</td><td><span class="ib-pay ib-pay-{{ $status }}">{{ $statusLabel }}</span></td></tr>
                 </tbody>
             </table>
+            @if($admission->deposit_journal_id || $payments->isNotEmpty())
+            <table class="ib-payments" aria-label="Payments">
+                <thead><tr><th>Date</th><th>Money</th><th>Account</th><th class="num">Amount</th><th>Journal</th></tr></thead>
+                <tbody>
+                @if($admission->deposit_journal_id)
+                    <tr><td>{{ $admission->admission_date->format('d/m/Y') }}</td><td>Deposit</td><td>{{ $admission->deposit_snapshot['receipt_account'] ?? '—' }}</td><td class="num">{{ number_format((float) $admission->deposit_amount, 2) }}</td><td>{{ $admission->deposit_snapshot['journal_number'] ?? '—' }}</td></tr>
+                @endif
+                @foreach($payments as $p)
+                    <tr><td>{{ $p->created_at->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</td><td>{{ $p->kind === 'refund' ? 'Refund paid' : 'Payment' }}@if($p->reference)<br><small class="ib-note">{{ $p->reference }}</small>@endif</td>
+                        <td>{{ $p->account?->display_name }}</td><td class="num">{{ $p->kind === 'refund' ? '−' : '' }}{{ number_format((float) $p->amount, 2) }}</td><td>{{ $p->journal?->journal_number ?? '—' }}<br><small class="ib-note">{{ $p->creator?->username }}</small></td></tr>
+                @endforeach
+                </tbody>
+            </table>
+            @endif
             <p class="ib-note">Amounts as of {{ $as_of->format('d M Y H:i') }}. Bed charges grow while the patient stays.
                 @if($bill?->updated_at) Last saved {{ $bill->updated_at->timezone(config('app.timezone'))->format('d M Y H:i') }} by {{ $bill->editor?->username }}.@endif
-                @if($bill?->discount_reason) Discount reason: {{ $bill->discount_reason }}.@endif</p>
+                @if($bill?->discount_reason) Discount reason: {{ $bill->discount_reason }}.@endif
+                @if($final) Bill final: discharge approved {{ $bill->finalized_at?->timezone(config('app.timezone'))->format('d M Y H:i') }} by {{ $bill->finalizer?->username }}@if($bill->finalJournal), journal {{ $bill->finalJournal->journal_number }}@endif.@endif</p>
+            <details class="ib-accounts">
+                <summary>Accounting accounts</summary>
+                <ul>
+                    <li>Money received: {{ collect($receipts)->pluck('label')->join(', ') ?: '—' }}</li>
+                    <li>Deposits and payments are held in: {!! $accounts['advances'] ? e($accounts['advances']) : '<span class="ib-missing">not set</span>' !!}</li>
+                    @foreach($accounts['revenue'] as $row)
+                        <li>{{ $row['label'] }}: {!! $row['account'] ? e($row['account']) : '<span class="ib-missing">not set ('.e(ucfirst($row['group'])).')</span>' !!}</li>
+                    @endforeach
+                    <li>Discounts: {!! $accounts['discount'] ? e($accounts['discount']) : '<span class="ib-missing">not set</span>' !!}</li>
+                    <li>Pharmacy medicines: posted by Pharmacy when sold.</li>
+                </ul>
+                <p class="ib-note">Change them in Accounting → Accounting Settings.</p>
+            </details>
         </aside>
     </div>
+
+    @if($active && $canPay)
+    @foreach(['payment' => ['ibPayment', 'Take Payment', $s['balance'], 'Balance due', 'Receive Payment'], 'refund' => ['ibRefund', 'Pay Refund', $s['refund_due'], 'Refund due', 'Pay Refund']] as $kind => [$id, $title, $due, $dueLabel, $submit])
+        @continue($due <= 0)
+        <dialog class="ib-dialog" id="{{ $id }}" aria-labelledby="{{ $id }}Title">
+            <header><h2 id="{{ $id }}Title">{{ $title }}</h2><button type="button" data-close aria-label="Close">×</button></header>
+            <form method="post" action="{{ route('inpatient.billing.payments.store', $admission) }}">
+                @csrf
+                <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+                <input type="hidden" name="kind" value="{{ $kind }}">
+                <div class="ib-dialog-sum"><span>Patient</span><b>{{ $admission->patient->full_name }}</b><span>{{ $dueLabel }}</span><b>$ {{ $m($due) }}</b></div>
+                @if(! $receipts)<p class="ib-dialog-warn">No receipt account is set. Add Cash, Bank or EVC in Accounting Settings → Receipts.</p>@endif
+                <label>Amount (USD)<input name="amount" inputmode="decimal" value="{{ $plain($due) }}" required></label>
+                <label>{{ $kind === 'refund' ? 'Paid from' : 'Received in' }}<select name="receipt_account_id" required>
+                    @foreach($receipts as $r)<option value="{{ $r['id'] }}" @selected($r['default'])>{{ $r['label'] }}</option>@endforeach
+                </select></label>
+                <label>Reference <small class="ib-note">(receipt no., EVC transaction, optional)</small><input name="reference" maxlength="150"></label>
+                <p class="ib-note" style="margin:0">Posted to accounting at once ({{ $kind === 'refund' ? 'Dr Patient Advances / Cr the account above' : 'Dr the account above / Cr Patient Advances' }}).</p>
+                <footer><button type="button" class="ib-btn ib-btn-light" data-close>Cancel</button><button type="submit" class="ib-btn">{{ $submit }}</button></footer>
+            </form>
+        </dialog>
+    @endforeach
+    @endif
+
+    @if($active && $canApprove)
+    <dialog class="ib-dialog" id="ibDischarge" aria-labelledby="ibDischargeTitle">
+        <header><h2 id="ibDischargeTitle">Discharge Approval</h2><button type="button" data-close aria-label="Close">×</button></header>
+        <form method="post" action="{{ route('inpatient.billing.discharge', $admission) }}" onsubmit="return confirm('Approve the discharge? The bill becomes final and cannot be changed.')">
+            @csrf
+            <input type="hidden" name="version" value="{{ $version }}">
+            <div class="ib-dialog-sum">
+                <span>Hospital charges</span><b>$ {{ $m($s['hospital']) }}</b>
+                <span>Deposit and payments</span><b>$ {{ $m($s['advances']) }}</b>
+                <span>Balance due</span><b>$ {{ $m($s['balance']) }}</b>
+                @if($s['refund_due'] > 0)<span>Refund due</span><b>$ {{ $m($s['refund_due']) }}</b>@endif
+                @if($s['pharmacy_due'] > 0)<span>Pharmacy balance</span><b>$ {{ $m($s['pharmacy_due']) }}</b>@endif
+            </div>
+            @if($s['balance'] > 0)<p class="ib-dialog-warn">The bill is not paid. Take the payment of $ {{ $m($s['balance']) }} first.</p>@endif
+            @if($s['refund_due'] > 0)<p class="ib-dialog-warn">Pay the refund of $ {{ $m($s['refund_due']) }} first.</p>@endif
+            @if($s['pharmacy_due'] > 0)<p class="ib-dialog-warn">Pharmacy balance of $ {{ $m($s['pharmacy_due']) }} must be paid at Pharmacy first.</p>@endif
+            <p class="ib-note" style="margin:0">Approving: posts the charges to accounting (revenue, discount, deposit used), makes this bill final, frees the bed and marks the patient Discharged.
+                Bed charges are counted up to the approval time.</p>
+            <footer><button type="button" class="ib-btn ib-btn-light" data-close>Cancel</button><button type="submit" class="ib-btn" @disabled(! $settled)>Approve Discharge</button></footer>
+        </form>
+    </dialog>
+    @endif
 
     @if($canCreate)
     <dialog class="ib-dialog" id="ibAddService" aria-labelledby="ibAddTitle">
@@ -151,6 +238,8 @@
     discount?.addEventListener('click', () => setDiscount(!page.classList.contains('is-discount')));
     @if($errors->any() && old('discount_reason') !== null) setDiscount(true); @endif
 
+    document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => document.getElementById(b.dataset.open)?.showModal()));
+    document.querySelectorAll('.ib-dialog [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
     const dialog = document.getElementById('ibAddService');
     if (!dialog) return;
     const masters = @json($masters);
@@ -172,7 +261,6 @@
         if (b.dataset.addService) category.value = b.dataset.addService;
         sync(); dialog.showModal();
     }));
-    dialog.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dialog.close()));
 })();
 </script>
 @endpush

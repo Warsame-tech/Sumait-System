@@ -1,16 +1,22 @@
 <?php
 namespace App\Services\Inpatient;
 
-use App\Models\{ClinicalOrder, ClinicalTerm, Consultation, DiagnosticTest, InpatientAdmission, IpdBill, IpdBillLine, PathologyTest, PharmacySaleItem, User};
+use App\Models\{Account, AccountingSetting, Bed, ClinicalOrder, ClinicalTerm, Consultation, DiagnosticTest, InpatientAdmission, IpdBill, IpdBillLine, IpdBillPayment, JournalEntry, PathologyTest, PharmacySaleItem, User};
+use App\Services\Accounting\JournalWorkflowService;
 use App\Services\PermissionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\{DB, Validator};
 use Illuminate\Support\Str;
 
 /**
- * IPD Billing (step 1). The bill is built live from the admission: bed stay (room charge rules), the
- * service orders sent to the queues, and medicines sold by Pharmacy. Billing adds discounts and extra
- * services (saved on ipd_bills / ipd_bill_lines). Nothing is posted to accounting here.
+ * IPD Billing. The bill is built live from the admission: bed stay (room charge rules), the service orders
+ * sent to the queues, and medicines sold by Pharmacy. Billing adds discounts and extra services
+ * (ipd_bills / ipd_bill_lines).
+ *
+ * Accounting:
+ * - Deposit and payments: Dr receipt account / Cr Patient Advances and Deposits (refunds the other way).
+ * - Discharge Approval: Dr Patient Advances + Dr Inpatient Discounts / Cr revenue of each section; the bill
+ *   becomes final and the patient is discharged. Pharmacy medicines are posted and collected by Pharmacy.
  */
 class IpdBillService
 {
@@ -23,7 +29,17 @@ class IpdBillService
     /** Sections where Add Service takes a description and price. */
     public const FREE_CATEGORIES = ['nursing_care', 'medical_records', 'diet', 'other_charge'];
 
-    public function __construct(private AdmissionStaySummary $stay) {}
+    /** Revenue account (Accounting Settings group, key) of each section. Pharmacy posts its own sales. */
+    public const REVENUE = ['bed' => ['inpatient', 'bed_revenue_account'], 'nursing_care' => ['inpatient', 'nursing_revenue_account'],
+        'laboratory' => ['laboratory', 'revenue_account'], 'radiology' => ['radiology', 'revenue_account'],
+        'ot_procedure' => ['inpatient', 'procedure_revenue_account'], 'procedure' => ['inpatient', 'procedure_revenue_account'],
+        'ipd_package' => ['inpatient', 'package_revenue_account'], 'doctor_visit' => ['inpatient', 'doctor_visit_revenue_account'],
+        'other_charge' => ['inpatient', 'service_revenue_account'], 'medical_records' => ['inpatient', 'service_revenue_account'], 'diet' => ['inpatient', 'service_revenue_account']];
+
+    /** Paid or not. */
+    public const STATUS = ['unpaid' => 'Unpaid', 'partly' => 'Partly paid', 'paid' => 'Paid', 'refund' => 'Refund due', 'none' => 'No charges', 'final' => 'Paid · Discharged'];
+
+    public function __construct(private AdmissionStaySummary $stay, private AdmissionDeposit $deposits) {}
 
     public static function can(User $user, string $ability = 'can_view'): bool
     {
@@ -45,6 +61,13 @@ class IpdBillService
     {
         $admission->loadMissing(['patient', 'department', 'doctor.employee', 'currentBedAssignment.room', 'currentBedAssignment.bed', 'lastBedAssignment.room', 'lastBedAssignment.bed', 'bedAssignments.room', 'bedAssignments.bed']);
         $bill = $this->bill($admission);
+        $payments = IpdBillPayment::with('account', 'creator', 'journal')->where('inpatient_admission_id', $admission->id)->orderBy('id')->get();
+        if ($bill?->isFinal() && $bill->final_snapshot) {
+            // A final bill shows what was approved and posted.
+            $snap = $bill->final_snapshot;
+            return ['admission' => $admission, 'bill' => $bill, 'sections' => $snap['sections'], 'notes' => [],
+                'as_of' => CarbonImmutable::parse($snap['as_of'])->timezone(config('app.timezone')), 'summary' => $snap['summary'], 'payments' => $payments];
+        }
         $saved = $bill?->lines->keyBy('line_key') ?? collect();
         $items = array_fill_keys(array_keys(self::CATEGORIES), []);
         $notes = [];
@@ -71,7 +94,7 @@ class IpdBillService
             ->where('status', '!=', 'cancelled')->orderBy('id')->get();
         $sold = PharmacySaleItem::with('sale')->whereIn('clinical_order_id', $orders->where('kind', 'prescription')->modelKeys())
             ->whereHas('sale', fn ($q) => $q->where('status', 'finalized'))->get()->groupBy('clinical_order_id');
-        $pharmacyPaid = 0;
+        $pharmacyPaid = 0; $pharmacyDue = 0;
         foreach ($orders as $order) {
             $date = $order->created_at->timezone(config('app.timezone'))->format('Y-m-d H:i');
             $text = ($order->details['text'] ?? 'Service').(!empty($order->details['code']) ? ' ('.$order->details['code'].')' : '');
@@ -96,6 +119,7 @@ class IpdBillService
         // Pharmacy payments already collected for these sales.
         foreach ($sold->flatten()->pluck('sale')->unique('id') as $sale) {
             $pharmacyPaid += min($this->cents($sale->paid_amount), $this->cents($sale->net_amount));
+            $pharmacyDue += max(0, $this->cents($sale->outstanding_amount ?? 0));
         }
 
         // Services added on the bill.
@@ -114,11 +138,152 @@ class IpdBillService
         }
         $net = $total['amount'] - $total['discount'];
         $deposit = $admission->deposit_journal_id ? $this->cents($admission->deposit_amount ?? '0') : 0;
-        $balance = $net - $deposit - $pharmacyPaid;
+        $paid = $payments->where('kind', 'payment')->sum(fn ($p) => $this->cents($p->amount));
+        $refunded = $payments->where('kind', 'refund')->sum(fn ($p) => $this->cents($p->amount));
+        // Reception collects the hospital charges; Pharmacy collects its own medicines.
+        $hospital = $net - $sections['prescription']['net'];
+        $advances = $deposit + $paid - $refunded;
+        $balance = $hospital - $advances;
+        $summary = ['bill' => $total['amount'], 'discount' => $total['discount'], 'company' => 0, 'patient' => $net, 'hospital' => $hospital, 'deposit' => $deposit,
+            'pharmacy_paid' => $pharmacyPaid, 'pharmacy_due' => $pharmacyDue, 'settlement' => $paid, 'refund' => $refunded, 'advances' => $advances,
+            'balance' => max(0, $balance), 'refund_due' => max(0, -$balance)];
+        $summary['status'] = self::status($summary);
 
         return ['admission' => $admission, 'bill' => $bill, 'sections' => $sections, 'notes' => array_values(array_unique($notes)), 'as_of' => $stay['as_of'],
-            'summary' => ['bill' => $total['amount'], 'discount' => $total['discount'], 'company' => 0, 'patient' => $net, 'deposit' => $deposit,
-                'pharmacy_paid' => $pharmacyPaid, 'settlement' => 0, 'refund' => 0, 'balance' => max(0, $balance), 'refund_due' => max(0, -$balance)]];
+            'summary' => $summary, 'payments' => $payments];
+    }
+
+    /** Paid or not: a key of STATUS. */
+    public static function status(array $s, bool $final = false): string
+    {
+        if ($final) return 'final';
+        if ($s['refund_due'] > 0) return 'refund';
+        if ($s['balance'] === 0 && $s['pharmacy_due'] === 0) return $s['patient'] > 0 ? 'paid' : 'none';
+        return $s['advances'] + $s['pharmacy_paid'] > 0 ? 'partly' : 'unpaid';
+    }
+
+    /** Take a payment (up to the balance due) or pay back a refund (up to the refund due). */
+    public function pay(User $user, InpatientAdmission $hint, array $input): IpdBillPayment
+    {
+        self::authorize($user, 'can_post');
+        $d = Validator::make($input, ['request_key' => 'required|uuid', 'kind' => 'required|in:payment,refund', 'amount' => ['required', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
+            'receipt_account_id' => 'required|integer|min:1', 'reference' => 'nullable|string|max:150'], ['amount.regex' => 'Enter the amount with at most two decimals.'])->validate();
+        return DB::transaction(function () use ($user, $hint, $d) {
+            $admission = $this->locked($hint);
+            $replay = IpdBillPayment::where('request_key', $d['request_key'])->lockForUpdate()->first();
+            if ($replay) {
+                abort_unless($replay->inpatient_admission_id === $admission->id && $replay->created_by === $user->id, 409);
+                return $replay;
+            }
+            abort_unless($admission->status === 'active', 422, 'This patient is already discharged.');
+            abort_if(IpdBill::where('inpatient_admission_id', $admission->id)->lockForUpdate()->first()?->isFinal(), 422, 'This bill is final.');
+            $cents = Consultation::asCents($d['amount']);
+            abort_unless($cents > 0, 422, 'The amount must be more than zero.');
+            $s = $this->build($admission)['summary'];
+            if ($d['kind'] === 'payment') {
+                abort_if($s['balance'] === 0, 422, 'Nothing is due on this bill.');
+                abort_if($cents > $s['balance'], 422, 'The payment is more than the balance due ($ '.self::money($s['balance']).').');
+            } else {
+                abort_if($cents > $s['refund_due'], 422, 'The refund is more than the refund due ($ '.self::money($s['refund_due']).').');
+            }
+            AccountingSetting::where('setting_group', 'inpatient')->orWhere('setting_group', 'receipts')->lockForUpdate()->get();
+            $mapping = $this->deposits->receipts()->where('account_id', $d['receipt_account_id'])->lockForUpdate()->first();
+            abort_unless($mapping, 422, 'Select a receipt account (Cash, Bank or Mobile Money) set in Accounting Settings.');
+            $liability = $this->deposits->liabilityId(true);
+            abort_unless($liability, 422, 'Configure Patient Advances and Deposits in Accounting Settings → Inpatient.');
+            abort_if((int) $mapping->account_id === $liability, 422, 'Receipt and patient advance accounts must be different.');
+            $amount = Consultation::asMoney($cents);
+            $payment = IpdBillPayment::create(['request_key' => $d['request_key'], 'inpatient_admission_id' => $admission->id, 'kind' => $d['kind'], 'amount' => $amount,
+                'receipt_account_id' => $mapping->account_id, 'reference' => $d['reference'] ?? null, 'created_by' => $user->id]);
+            $text = $d['kind'] === 'payment' ? 'IPD bill payment' : 'IPD bill refund';
+            [$debit, $credit] = $d['kind'] === 'payment' ? [$mapping->account_id, $liability] : [$liability, $mapping->account_id];
+            $journal = app(JournalWorkflowService::class)->postInpatientBill($admission, now(config('app.timezone'))->toDateString(), 'inpatient_bill_'.$d['kind'], (string) $payment->id, [
+                ['account_id' => $debit, 'debit' => $amount, 'credit' => '0.00', 'description' => $text],
+                ['account_id' => $credit, 'debit' => '0.00', 'credit' => $amount, 'description' => $text],
+            ], $user->id);
+            $payment->update(['journal_entry_id' => $journal->id]);
+            InpatientAccess::audit($user, 'ipd_bill_'.$d['kind'], $payment, ['amount' => $amount, 'account_id' => $mapping->account_id, 'journal' => $journal->journal_number]);
+            return $payment;
+        }, 3);
+    }
+
+    /**
+     * Discharge Approval: the bill must be fully paid (Pharmacy too) with no refund due. Posts the hospital
+     * charges, makes the bill final, releases the bed and discharges the patient.
+     */
+    public function approveDischarge(User $user, InpatientAdmission $hint, array $input): IpdBill
+    {
+        self::authorize($user, 'can_approve');
+        $d = Validator::make($input, ['version' => 'required|integer|min:0'])->validate();
+        return DB::transaction(function () use ($user, $hint, $d) {
+            $admission = $this->locked($hint);
+            abort_unless($admission->status === 'active', 422, 'This patient is already discharged.');
+            $bill = $this->lockedBill($user, $admission, (int) $d['version']);
+            $now = CarbonImmutable::now(config('app.timezone'));
+            $built = $this->build($admission, $now);
+            $s = $built['summary'];
+            abort_if($s['pharmacy_due'] > 0, 422, 'Pharmacy balance of $ '.self::money($s['pharmacy_due']).' is not paid. Collect it at Pharmacy first.');
+            abort_if($s['balance'] > 0, 422, 'Balance due $ '.self::money($s['balance']).'. Take the payment first.');
+            abort_if($s['refund_due'] > 0, 422, 'Refund due $ '.self::money($s['refund_due']).'. Pay the refund first.');
+            $journal = $this->postCharges($user, $admission, $bill, $built['sections'], $now);
+            // Discharge: release the bed.
+            $assignment = $admission->currentBedAssignment()->lockForUpdate()->first();
+            if ($assignment) {
+                $assignment->update(['released_at' => $now, 'released_by' => $user->id, 'active_bed_id' => null, 'active_admission_id' => null, 'exclusive_room_id' => null]);
+                Bed::whereKey($assignment->bed_id)->lockForUpdate()->first()?->update(['status' => 'available', 'updated_by' => $user->id]);
+            }
+            $admission->update(['status' => 'discharged', 'discharged_at' => $now, 'discharged_by' => $user->id, 'active_patient_id' => null, 'updated_by' => $user->id]);
+            $summary = ['status' => self::status($s, true)] + $s;
+            $bill->update(['status' => 'finalized', 'finalized_at' => $now, 'finalized_by' => $user->id, 'final_journal_id' => $journal?->id,
+                'final_snapshot' => ['as_of' => $now->toIso8601String(), 'sections' => $built['sections'], 'summary' => $summary],
+                'version' => $bill->version + 1, 'updated_by' => $user->id]);
+            InpatientAccess::audit($user, 'ipd_discharge_approved', $bill, ['summary' => $summary, 'journal' => $journal?->journal_number]);
+            return $bill->fresh();
+        }, 3);
+    }
+
+    /** The accounts IPD Billing posts to, from Accounting Settings (null when not set correctly). */
+    public function accounts(): array
+    {
+        $name = fn (?int $id) => $id ? Account::find($id)?->display_name : null;
+        $rows = [];
+        foreach (self::REVENUE as $category => [$group, $key]) {
+            $id = AccountingSetting::resolveAccountId($group, $key);
+            $ok = $id && Account::postable()->whereKey($id)->where('normal_balance', 'credit')->where('is_contra', false)
+                ->whereHas('accountType', fn ($q) => $q->where('category', 'revenue'))->exists();
+            $rows[$category] = ['label' => self::CATEGORIES[$category], 'group' => $group, 'account_id' => $ok ? $id : null, 'account' => $ok ? $name($id) : null];
+        }
+        $discount = AccountingSetting::resolveAccountId('inpatient', 'discount_account');
+        $discount = $discount && Account::postable()->whereKey($discount)->where('normal_balance', 'debit')->where('is_contra', true)->exists() ? $discount : null;
+        $liability = $this->deposits->liabilityId();
+        return ['revenue' => $rows, 'discount_id' => $discount, 'discount' => $name($discount), 'advances_id' => $liability, 'advances' => $name($liability),
+            'receipts' => $this->deposits->receipts()->with('account')->orderByDesc('is_default')->get()
+                ->map(fn ($m) => ['id' => $m->account_id, 'label' => $m->account->display_name, 'default' => (bool) $m->is_default])->all()];
+    }
+
+    private function postCharges(User $user, InpatientAdmission $admission, IpdBill $bill, array $sections, CarbonImmutable $now): ?JournalEntry
+    {
+        $accounts = $this->accounts();
+        $credits = []; $discount = 0; $net = 0;
+        foreach ($sections as $category => $section) {
+            if ($category === 'prescription' || $section['amount'] === 0) continue;
+            $id = $accounts['revenue'][$category]['account_id'] ?? null;
+            abort_unless($id, 422, 'Set the '.$section['label'].' revenue account in Accounting Settings → '.ucfirst(self::REVENUE[$category][0] ?? 'inpatient').'.');
+            $credits[$id] = ($credits[$id] ?? 0) + $section['amount'];
+            $discount += $section['discount']; $net += $section['net'];
+        }
+        if (!$credits) return null;
+        $lines = [];
+        if ($net > 0) {
+            abort_unless($accounts['advances_id'], 422, 'Configure Patient Advances and Deposits in Accounting Settings → Inpatient.');
+            $lines[] = ['account_id' => $accounts['advances_id'], 'debit' => Consultation::asMoney($net), 'credit' => '0.00', 'description' => 'Patient advances applied to the IPD bill'];
+        }
+        if ($discount > 0) {
+            abort_unless($accounts['discount_id'], 422, 'Set Inpatient Discounts in Accounting Settings → Inpatient.');
+            $lines[] = ['account_id' => $accounts['discount_id'], 'debit' => Consultation::asMoney($discount), 'credit' => '0.00', 'description' => 'IPD bill discount'];
+        }
+        foreach ($credits as $id => $cents) $lines[] = ['account_id' => $id, 'debit' => '0.00', 'credit' => Consultation::asMoney($cents), 'description' => 'IPD charges'];
+        return app(JournalWorkflowService::class)->postInpatientBill($admission, $now->toDateString(), 'inpatient_bill_final', (string) $bill->id, $lines, $user->id);
     }
 
     /** Save discounts (cents per line key) and the discount reason. */
@@ -243,6 +408,7 @@ class IpdBillService
     {
         $bill = IpdBill::where('inpatient_admission_id', $admission->id)->lockForUpdate()->first()
             ?? IpdBill::create(['inpatient_admission_id' => $admission->id, 'version' => 0, 'created_by' => $user->id]);
+        abort_if($bill->isFinal(), 422, 'This bill is final. The patient was discharged.');
         abort_unless($bill->version === $version, 422, 'Someone else changed this bill. Reload it and try again.');
         return $bill->load('lines');
     }

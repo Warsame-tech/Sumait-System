@@ -42,7 +42,9 @@ class IpdBillingController extends Controller
             ->when(!empty($f['room_id']), fn ($q) => $q->whereHas('bedAssignments', fn ($b) => $b->where('room_id', $f['room_id'])))
             ->latest('admission_date')->latest('id')->paginate(25)->withQueryString();
         $rooms = Room::orderBy('room_number')->get();
-        return view('inpatient.billing.index', ['admissions' => $admissions, 'rooms' => $rooms, 'notice' => $notice, 'state' => $state, 'states' => self::STATES]);
+        // Paid or not, for each admission on this page.
+        $paid = $admissions->getCollection()->mapWithKeys(fn ($a) => [$a->id => $this->bills->build($a)['summary']]);
+        return view('inpatient.billing.index', ['admissions' => $admissions, 'rooms' => $rooms, 'notice' => $notice, 'state' => $state, 'states' => self::STATES, 'paid' => $paid]);
     }
 
     public function show(Request $r, InpatientAdmission $admission)
@@ -55,6 +57,9 @@ class IpdBillingController extends Controller
         $data['masters'] = $this->bills->masters();
         $data['canEdit'] = IpdBillService::can($r->user(), 'can_edit');
         $data['canCreate'] = IpdBillService::can($r->user(), 'can_create');
+        $data['canPay'] = IpdBillService::can($r->user(), 'can_post');
+        $data['canApprove'] = IpdBillService::can($r->user(), 'can_approve');
+        $data['accounts'] = $this->bills->accounts();
         $data['notice'] = DB::table('nursing_stays')->where('inpatient_admission_id', $admission->id)->where('discharge_notice', true)->first();
         return view('inpatient.billing.show', $data);
     }
@@ -72,6 +77,16 @@ class IpdBillingController extends Controller
     public function removeService(Request $r, InpatientAdmission $admission, int $line)
     {
         return $this->mutation(fn () => $this->bills->removeService($r->user(), $admission, $line, $r->integer('version')), 'Service removed from the bill.');
+    }
+
+    public function pay(Request $r, InpatientAdmission $admission)
+    {
+        return $this->mutation(fn () => $this->bills->pay($r->user(), $admission, $r->all()), $r->input('kind') === 'refund' ? 'Refund paid and posted to accounting.' : 'Payment received and posted to accounting.');
+    }
+
+    public function approveDischarge(Request $r, InpatientAdmission $admission)
+    {
+        return $this->mutation(fn () => $this->bills->approveDischarge($r->user(), $admission, $r->all()), 'Discharge approved. The bill is final, charges are posted to accounting and the bed is free.');
     }
 
     private function mutation(callable $work, string $done)

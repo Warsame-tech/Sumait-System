@@ -45,9 +45,13 @@ footer{margin-top:30px;display:flex;justify-content:space-between}.note{font-siz
     <tr><td>Bill Amount</td><td class="num">{{ $m($s['bill']) }}</td></tr>
     <tr><td>Discount Amount</td><td class="num">{{ $m($s['discount']) }}</td></tr>
     <tr><td>Patient Payment Amount</td><td class="num">{{ $m($s['patient']) }}</td></tr>
-    <tr><td>Deposit Amount</td><td class="num">{{ $m($s['deposit']) }}</td></tr>
     <tr><td>Paid at Pharmacy</td><td class="num">{{ $m($s['pharmacy_paid']) }}</td></tr>
-    @if($s['refund_due'] > 0)<tr class="total"><td>Refund Due</td><td class="num">$ {{ $m($s['refund_due']) }}</td></tr>@else<tr class="total"><td>Net Billable Amount</td><td class="num">$ {{ $m($s['balance']) }}</td></tr>@endif
+    @if(($s['pharmacy_due'] ?? 0) > 0)<tr><td>Pharmacy Balance (pay at Pharmacy)</td><td class="num">{{ $m($s['pharmacy_due']) }}</td></tr>@endif
+    <tr><td>Deposit Amount</td><td class="num">{{ $m($s['deposit']) }}</td></tr>
+    <tr><td>Payments Received</td><td class="num">{{ $m($s['settlement'] ?? 0) }}</td></tr>
+    <tr><td>Refunds Paid</td><td class="num">{{ $m($s['refund'] ?? 0) }}</td></tr>
+    @if($s['refund_due'] > 0)<tr class="total"><td>Refund Due</td><td class="num">$ {{ $m($s['refund_due']) }}</td></tr>@else<tr class="total"><td>Balance Due</td><td class="num">$ {{ $m($s['balance']) }}</td></tr>@endif
+    <tr><td>Payment Status</td><td class="num">{{ \App\Services\Inpatient\IpdBillService::STATUS[$s['status'] ?? 'unpaid'] ?? '' }}</td></tr>
 </table>
 </div>
 <p class="note">Amounts as of {{ $as_of->format('d M Y H:i') }}. Bed charges continue until discharge. @if($bill?->discount_reason) Discount reason: {{ $bill->discount_reason }}.@endif</p>

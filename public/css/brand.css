@@ -904,6 +904,8 @@ body { background-color:var(--theme-page-bg) !important; }
 .erp-themed-sidebar :where(a,button,p,span,i) { color:inherit; }
 .erp-themed-header { background-color:var(--theme-header-bg) !important; color:var(--theme-header-bg-text); }
 .erp-themed-header :where(h1,p,button,span,a) { color:inherit; }
+/* Pop-up windows open in the middle of the screen (the global margin reset would put them top-left). */
+dialog:modal { margin:auto; }
 .erp-theme-dialog { width:min(700px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; margin:auto; }
 .erp-theme-dialog::backdrop { background:rgb(0 0 0 / .45); }
 .erp-btn-primary { background:var(--theme-primary); color:var(--theme-primary-text); }

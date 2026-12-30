@@ -19,11 +19,20 @@ class AdmissionDeposit
         return AccountingSetting::mapping('receipts', 'receipt_account')->where('service_area', 'inpatient')->exists() ? 'inpatient' : 'general';
     }
 
-    private function receipts()
+    /** Active receipt accounts (cash, bank, mobile money) for inpatient money; also used by IPD Billing. */
+    public function receipts()
     {
         return AccountingSetting::active()->mapping('receipts', 'receipt_account')->where('service_area', $this->receiptArea())
             ->whereHas('account', fn ($q) => $q->postable()->where('normal_balance', 'debit')->where('is_contra', false)
                 ->whereHas('accountType', fn ($q) => $q->where('category', 'asset')->where('is_active', true)));
+    }
+
+    /** The Patient Advances and Deposits liability account, when it is configured correctly. */
+    public function liabilityId(bool $lock = false): ?int
+    {
+        $id = AccountingSetting::resolveAccountId('inpatient', 'deposit_account');
+        return $id && Account::postable()->whereKey($id)->where('normal_balance', 'credit')->where('is_contra', false)
+            ->whereHas('accountType', fn ($q) => $q->where('category', 'liability')->where('is_active', true))->when($lock, fn ($q) => $q->lockForUpdate())->exists() ? $id : null;
     }
 
     public function context(User $user): array

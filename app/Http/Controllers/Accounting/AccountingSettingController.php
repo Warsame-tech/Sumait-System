@@ -40,7 +40,16 @@ class AccountingSettingController extends Controller
             'inventory_account' => 'Pharmacy Inventory',
             'cogs_account' => 'Pharmacy Cost of Goods Sold',
         ],
-        'inpatient' => ['deposit_account' => 'Patient Advances and Deposits'],
+        'inpatient' => [
+            'deposit_account' => 'Patient Advances and Deposits',
+            'bed_revenue_account' => 'IPD Room and Bed Revenue',
+            'nursing_revenue_account' => 'IPD Nursing Care Revenue',
+            'procedure_revenue_account' => 'IPD OT and Bed Procedure Revenue',
+            'package_revenue_account' => 'IPD Package Revenue',
+            'doctor_visit_revenue_account' => 'IPD Doctor Visit Revenue',
+            'service_revenue_account' => 'IPD Other Charges, Medical Records and Diet Revenue',
+            'discount_account' => 'Inpatient Discounts',
+        ],
         'laboratory' => [
             'discount_account' => 'Laboratory Discounts',
             'revenue_account' => 'Laboratory Revenue',
@@ -355,6 +364,12 @@ class AccountingSettingController extends Controller
             $account = Account::with('accountType')->findOrFail($data['account_id']);
             if ($account->accountType?->category !== 'liability' || !$account->accountType->is_active || $account->normal_balance !== 'credit' || $account->is_contra) {
                 throw new DomainException('Patient deposits require an active credit-balance liability account.');
+            }
+        }
+        if ($data['setting_group'] === 'inpatient' && str_ends_with($data['setting_key'], '_revenue_account')) {
+            $account = Account::with('accountType')->findOrFail($data['account_id']);
+            if ($account->accountType?->category !== 'revenue' || $account->normal_balance !== 'credit' || $account->is_contra) {
+                throw new DomainException('IPD revenue mappings require a credit-balance revenue account.');
             }
         }
         if ($data['setting_group'] === 'procurement' && $data['setting_key'] === 'inventory_in_transit_account') {

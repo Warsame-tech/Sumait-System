@@ -14,7 +14,7 @@ class AccountingSetting extends Model
     public static function discountServiceArea(string $group, string $key): ?string
     {
         if ($group === 'billing' && $key === 'consultation_discount_account') return 'consultation';
-        return $key === 'discount_account' && in_array($group, ['pharmacy', 'laboratory', 'radiology', 'general'], true) ? $group : null;
+        return $key === 'discount_account' && in_array($group, ['pharmacy', 'laboratory', 'radiology', 'inpatient', 'general'], true) ? $group : null;
     }
     protected $table = 'accounting_settings';
 

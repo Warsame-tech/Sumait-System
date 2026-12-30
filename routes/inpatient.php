@@ -37,4 +37,6 @@ Route::middleware('auth')->prefix('inpatient/billing')->name('inpatient.billing.
     Route::post('/{admission}', 'save')->whereNumber('admission')->name('save');
     Route::post('/{admission}/services', 'addService')->whereNumber('admission')->name('services.store');
     Route::delete('/{admission}/services/{line}', 'removeService')->whereNumber(['admission', 'line'])->name('services.destroy');
+    Route::post('/{admission}/payments', 'pay')->whereNumber('admission')->name('payments.store');
+    Route::post('/{admission}/discharge', 'approveDischarge')->whereNumber('admission')->name('discharge');
 });

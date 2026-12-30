@@ -400,6 +400,13 @@ class JournalWorkflowService
         return $this->postReceiptJournal($admission, $date, 'inpatient_admission_deposit', $lines, $userId, context: $admission->patient->uhid);
     }
 
+    /** IPD Billing: payments and refunds (sourceId payment id) and the Discharge Approval charges (sourceId bill id). */
+    public function postInpatientBill(\App\Models\InpatientAdmission $admission, string $date, string $source, string $sourceId, array $lines, int $userId): JournalEntry
+    {
+        if (DB::transactionLevel() < 1) { $this->fail('IPD billing journals require the bill transaction.'); }
+        return $this->postReceiptJournal($admission, $date, $source, $lines, $userId, context: $admission->patient->uhid, sourceId: $sourceId);
+    }
+
     private function postReceiptJournal(\App\Models\GoodsReceipt|\App\Models\StoreTransfer|\App\Models\SupplierInvoice|\App\Models\SupplierPayment|\App\Models\OpdBill|\App\Models\PharmacySale|\App\Models\InpatientAdmission $receipt, string $date, string $source, array $lines, int $userId, ?int $reversalId=null, ?string $context = null, ?string $sourceId = null): JournalEntry
     {
         $sourceId ??= (string) $receipt->id;

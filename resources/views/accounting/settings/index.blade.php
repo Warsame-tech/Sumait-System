@@ -367,7 +367,7 @@
                 const serviceSpecific = ['receipts', 'payments'].includes(group);
                 el('serviceArea').disabled = mode === 'view' || !serviceSpecific;
                 if (!serviceSpecific) el('serviceArea').value = group === 'billing' && key === 'consultation_discount_account'
-                    ? 'consultation' : key === 'discount_account' && ['pharmacy','laboratory','radiology'].includes(group) ? group : 'general';
+                    ? 'consultation' : key === 'discount_account' && ['pharmacy','laboratory','radiology','inpatient'].includes(group) ? group : 'general';
             }
 
             function clearErrors() {

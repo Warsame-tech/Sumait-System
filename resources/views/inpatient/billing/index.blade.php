@@ -19,7 +19,7 @@
     <section class="ib-card">
         <nav class="ib-states" aria-label="Admission status">@foreach($states as $key => $label)<a class="ib-state {{ $state === $key ? 'is-on' : '' }}" data-state="{{ $key }}" href="{{ request()->fullUrlWithQuery(['state' => $key, 'page' => null]) }}">{{ $label }}</a>@endforeach</nav>
         <div class="ib-scroll"><table class="ib-table">
-            <thead><tr><th>Sr. No.</th><th>Admission No.</th><th>Patient UHID</th><th>Patient Name</th><th>Phone No.</th><th>Age/Sex</th><th>Admission Time</th><th>Ward/Room</th><th>Action</th></tr></thead>
+            <thead><tr><th>Sr. No.</th><th>Admission No.</th><th>Patient UHID</th><th>Patient Name</th><th>Phone No.</th><th>Age/Sex</th><th>Admission Time</th><th>Ward/Room</th><th>Payment</th><th>Action</th></tr></thead>
             <tbody>
             @forelse($admissions as $a)
                 @php($bed = $a->currentBedAssignment ?? $a->lastBedAssignment)
@@ -33,10 +33,13 @@
                     <td>{{ $a->patient?->age_display }} / {{ strtoupper(substr($a->patient?->gender ?? '', 0, 1)) }}</td>
                     <td>{{ $a->admission_date?->format('d/m/Y h:i A') }}</td>
                     <td>{{ $bed ? ucfirst($bed->room?->room_type).' Room/Room '.$bed->room?->room_number.' · Bed '.$bed->bed?->bed_number : '—' }}</td>
-                    <td><a class="ib-btn" href="{{ route('inpatient.billing.show', $a) }}">{{ $a->has_bill ? 'Modify Bill' : 'Make Bill' }}</a></td>
+                    @php($p = $paid[$a->id] ?? null)
+                    <td>@if($p)<span class="ib-pay ib-pay-{{ $p['status'] }}">{{ \App\Services\Inpatient\IpdBillService::STATUS[$p['status']] }}</span>
+                        <small class="ib-pay-due">@if($p['refund_due'] > 0)Refund $ {{ \App\Services\Inpatient\IpdBillService::money($p['refund_due']) }}@elseif($p['balance'] > 0)Due $ {{ \App\Services\Inpatient\IpdBillService::money($p['balance']) }}@endif</small>@endif</td>
+                    <td><a class="ib-btn" href="{{ route('inpatient.billing.show', $a) }}">{{ $a->status === 'discharged' ? 'View Bill' : ($a->has_bill ? 'Modify Bill' : 'Make Bill') }}</a></td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="ib-empty">No admissions match these filters.</td></tr>
+                <tr><td colspan="10" class="ib-empty">No admissions match these filters.</td></tr>
             @endforelse
             </tbody>
         </table></div>
