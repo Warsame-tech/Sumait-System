@@ -554,7 +554,7 @@ test('permissions protect mutations and room-only users cannot see occupied pati
     $this->postJson(route('inpatient.rooms.store'), [])->assertForbidden();
     $this->getJson(route('inpatient.availability'))->assertForbidden();
     $this->seed(InpatientMenuSeeder::class);
-    expect(Menu::where('name', 'Inpatient')->count())->toBe(1)->and(Submenu::where('route_name', 'like', 'inpatient.%')->count())->toBe(4);
+    expect(Menu::where('name', 'Inpatient')->count())->toBe(1)->and(Submenu::where('route_name', 'like', 'inpatient.%')->count())->toBe(5); // includes IPD Billing
     $this->get(route('inpatient.current.index'))->assertForbidden();
 });
 
@@ -644,7 +644,7 @@ test('dashboard room policy filters current pages and reduced menu follow existi
     $this->getJson(route('inpatient.current.index', ['date_from' => '2026-12-09', 'date_to' => '2026-12-08']))->assertUnprocessable();
     expect(app(InpatientDirectory::class)->roomQuery()->find($room->id)->beds_count)->toBe(4);
     $this->seed(InpatientMenuSeeder::class);
-    expect(Menu::where('name', 'Inpatient')->sole()->submenus()->orderBy('sort_order')->pluck('name')->all())->toBe(['Dashboard', 'Rooms & Beds', 'Charging Policies', 'Current Inpatients']);
+    expect(Menu::where('name', 'Inpatient')->sole()->submenus()->orderBy('sort_order')->pluck('name')->all())->toBe(['Dashboard', 'Rooms & Beds', 'Charging Policies', 'Current Inpatients', 'IPD Billing']);
     expect(JournalEntry::count())->toBe(0)->and(ClinicalNote::count())->toBe(1);
 });
 
@@ -803,7 +803,7 @@ test('removing retired pages transfers only existing intake grants and preserves
         ->and(Permission::where('submenu_id', $currentId)->where('group_id', $other->id)->value('can_create'))->toBeFalse()
         ->and(ClinicalNote::find($note->id)->document)->toBe($note->document)->and(Patient::count())->toBe(1);
     $this->seed(InpatientMenuSeeder::class);
-    expect($menu->submenus()->count())->toBe(4);
+    expect($menu->submenus()->count())->toBe(5); // includes IPD Billing
     $this->getJson(route('patients.inpatient-admission.context', $note->consultation->patient))->assertOk();
 });
 

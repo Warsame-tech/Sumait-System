@@ -29,3 +29,12 @@ Route::middleware(['auth', 'permission:patients.index,can_view'])->prefix('patie
         Route::get('/{admission}/deposit-receipt', 'depositReceipt')->whereNumber('admission')->name('deposit-receipt');
         Route::post('/', 'admitPatient')->name('store');
     });
+
+// Inpatient → IPD Billing (reception): admission list and the bill page.
+Route::middleware('auth')->prefix('inpatient/billing')->name('inpatient.billing.')->controller(\App\Http\Controllers\Inpatient\IpdBillingController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{admission}', 'show')->whereNumber('admission')->name('show');
+    Route::post('/{admission}', 'save')->whereNumber('admission')->name('save');
+    Route::post('/{admission}/services', 'addService')->whereNumber('admission')->name('services.store');
+    Route::delete('/{admission}/services/{line}', 'removeService')->whereNumber(['admission', 'line'])->name('services.destroy');
+});

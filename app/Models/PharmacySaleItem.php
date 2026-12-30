@@ -20,6 +20,11 @@ class PharmacySaleItem extends Model
         return $this->belongsTo(Item::class);
     }
 
+    public function sale()
+    {
+        return $this->belongsTo(PharmacySale::class, 'pharmacy_sale_id');
+    }
+
     public function order()
     {
         return $this->belongsTo(ClinicalOrder::class, 'clinical_order_id');

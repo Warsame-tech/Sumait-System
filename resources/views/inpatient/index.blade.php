@@ -12,7 +12,7 @@
 @if($page==='policies' && $can('policies','can_create'))<button type="button" class="ipd-primary" data-new-policy>Add Policy</button>@endif
 @if($page==='current')<button type="button" onclick="window.print()">Print List</button>@endif
 </div></header>
-<nav class="ipd-nav ipd-controls" aria-label="Inpatient navigation">@foreach($titles as $key=>$title)@if($can($key))<a href="{{ route('inpatient.'.$key.'.index') }}" @class(['is-current'=>$page===$key])>{{ $key==='dashboard'?'Dashboard':$title }}</a>@endif @endforeach</nav>
+<nav class="ipd-nav ipd-controls" aria-label="Inpatient navigation">@foreach($titles as $key=>$title)@if($can($key))<a href="{{ route('inpatient.'.$key.'.index') }}" @class(['is-current'=>$page===$key])>{{ $key==='dashboard'?'Dashboard':$title }}</a>@endif @endforeach @if($can('billing'))<a href="{{ route('inpatient.billing.index') }}">IPD Billing</a>@endif</nav>
 @if($metrics)<div class="ipd-metrics">@foreach($metrics as $label=>$value)<div class="ipd-metric"><span>{{ $label }}</span><strong>{{ $value }}</strong></div>@endforeach</div>@endif
 @if($page==='dashboard')
     <section class="ipd-card"><h2>Room Occupancy</h2><div class="ipd-scroll"><table class="ipd-table"><thead><tr><th>Room</th><th>Type</th><th>Maximum Beds</th><th>Configured</th><th>Available to Assign</th><th>Occupied</th><th>Room Status</th></tr></thead><tbody>
