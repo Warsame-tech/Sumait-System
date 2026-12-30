@@ -19,7 +19,7 @@
 @section('content')
 <div class="ib-page" id="ibPage">
     <header class="ib-head">
-        <div><h1>IPD Billing</h1><small><a class="ib-link" href="{{ route('inpatient.billing.index') }}">← Back to IPD Billing list</a></small></div>
+        <div class="ib-title"><a class="ib-back" href="{{ route('inpatient.billing.index') }}" title="Back to IPD Billing list"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back to IPD Billing list</span></a><h1>IPD Billing</h1></div>
         <div class="ib-toolbar">
             @if($active && $canApprove)<button type="button" class="ib-btn" data-open="ibDischarge">Discharge Approval</button>@endif
             @if($active && $canPay && $s['balance'] > 0)<button type="button" class="ib-btn" data-open="ibPayment">Take Payment</button>@endif
