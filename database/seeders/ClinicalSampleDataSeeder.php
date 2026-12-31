@@ -11,8 +11,8 @@ use RuntimeException;
 /**
  * OPTIONAL demo data for learning and testing: symptoms, examinations, ICD-10 diagnoses,
  * laboratory groups/samples/tests/parameters and imaging groups/templates/tests.
- * Prices are SAMPLE values: review them before real use. No reference ranges are added;
- * those must come from the hospital laboratory. Idempotent: existing codes/names are skipped.
+ * Prices are SAMPLE values: review them before real use. The only reference ranges added are the CBC ones
+ * from the hospital's CBC-DIFF analyzer report (CbcDifferentialSeeder). Idempotent: existing codes/names are skipped.
  *
  *   php artisan db:seed --class=ClinicalSampleDataSeeder --force
  */
@@ -121,7 +121,8 @@ class ClinicalSampleDataSeeder extends Seeder
                 ['PLT', 'Platelets', '10^9/L', 'numeric', 0], ['HCT', 'Haematocrit', '%', 'numeric', 1], ['GLU', 'Glucose', 'mg/dL', 'numeric', 0],
                 ['MPS', 'Malaria Parasites', null, 'qualitative', null], ['ESRV', 'ESR', 'mm/hr', 'numeric', 0]] as [$code, $name, $unit, $type, $dp])
                 $params[$code] = $put('lab_parameters', ['parameter_code' => $code], ['parameter_name' => $name, 'unit' => $unit, 'result_type' => $type, 'decimal_places' => $dp, 'is_active' => true]);
-            foreach (['CBC' => ['HB', 'WBC', 'RBC', 'PLT', 'HCT'], 'RBS' => ['GLU'], 'MAL' => ['MPS'], 'ESR' => ['ESRV']] as $test => $list)
+            // CBC parameters and ranges come from CbcDifferentialSeeder (run below).
+            foreach (['RBS' => ['GLU'], 'MAL' => ['MPS'], 'ESR' => ['ESRV']] as $test => $list)
                 foreach ($list as $i => $p) $put('pathology_test_parameters', ['pathology_test_id' => $tests[$test], 'lab_parameter_id' => $params[$p]], ['sort_order' => ($i + 1) * 10, 'is_required' => true, 'is_active' => true]);
 
             // ---- Imaging: groups, report templates, tests (sample prices)
@@ -147,6 +148,7 @@ class ClinicalSampleDataSeeder extends Seeder
                     'sort_order' => ($i + 1) * 10, 'standard_price' => $price, 'is_supplementary' => false, 'doctor_required' => true, 'doctor_amount' => 0,
                     'doctor_amount_percent' => 0, 'gender' => $gender, 'is_confidential' => false, 'is_active' => true]);
         });
+        CbcDifferentialSeeder::apply();
 
         ksort($count);
         foreach ($count as $table => $n) $this->command?->info(str_pad($table, 34).$n);

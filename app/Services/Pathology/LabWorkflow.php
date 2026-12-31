@@ -192,8 +192,11 @@ class LabWorkflow
             ->when($days !== null, fn ($q) => $q->where(fn ($a) => $a->whereNull('age_min_days')->orWhere('age_min_days', '<=', $days))->where(fn ($a) => $a->whereNull('age_max_days')->orWhere('age_max_days', '>=', $days)))
             ->orderByRaw('pathology_test_id is null')->orderByRaw("sex = 'all'")->first();
         if (!$range) return ['text' => null, 'low' => null, 'high' => null, 'unit' => null];
-        $fmt = fn ($v) => $v === null ? null : rtrim(rtrim(number_format((float) $v, 6, '.', ''), '0'), '.');
-        $text = $range->reference_text ?: trim(($fmt($range->lower_limit) ?? '').'-'.($fmt($range->upper_limit) ?? ''), '-');
+        // Limits are shown with the parameter's decimal places (4.00-10.00), else without trailing zeros.
+        $fmt = fn ($v) => $v === null ? null : ($p->decimal_places !== null ? number_format((float) $v, (int) $p->decimal_places, '.', '')
+            : rtrim(rtrim(number_format((float) $v, 6, '.', ''), '0'), '.'));
+        $low = $fmt($range->lower_limit); $high = $fmt($range->upper_limit);
+        $text = $range->reference_text ?: ($low !== null && $high !== null ? $low.'-'.$high : ($low !== null ? '≥ '.$low : ($high !== null ? '≤ '.$high : null)));
         return ['text' => $text ?: null, 'low' => $range->lower_limit, 'high' => $range->upper_limit, 'unit' => $range->unit];
     }
 

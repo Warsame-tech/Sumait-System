@@ -25,6 +25,7 @@ class ClinicalOrder extends Model
     public function consultation() { return $this->belongsTo(Consultation::class); }
     public function doctor() { return $this->belongsTo(Doctor::class); }
     public function labTrack() { return $this->hasOne(LabOrderTrack::class); }
+    public function radiologyTrack() { return $this->hasOne(RadiologyOrderTrack::class); }
     protected static function booted(): void
     {
         static::creating(function ($order) {

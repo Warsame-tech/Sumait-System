@@ -99,6 +99,29 @@ test('a sample goes from collection to accepted, results, approval and the print
     $this->get(route('pathology.reports.print',['orders'=>[$this->hb->id]]))->assertStatus(422);
 });
 
+test('CBC has exactly the 29 parameters and ranges of the analyzer report',function(){
+    $now=now();
+    $haem=DB::table('pathology_groups')->where('group_code','HAEM')->value('id');
+    $cbc=DB::table('pathology_tests')->insertGetId(['pathology_group_id'=>$haem,'lab_sample_id'=>$this->serum,'test_name'=>'Complete Blood Count (CBC)','service_code'=>'LAB-CBC','standard_price'=>5,'is_active'=>true,'created_at'=>$now,'updated_at'=>$now]);
+    $old=DB::table('lab_parameters')->insertGetId(['parameter_code'=>'OLD','parameter_name'=>'Old CBC value','unit'=>'%','result_type'=>'numeric','is_active'=>true,'created_at'=>$now,'updated_at'=>$now]);
+    DB::table('pathology_test_parameters')->insert(['pathology_test_id'=>$cbc,'lab_parameter_id'=>$old,'sort_order'=>1,'is_required'=>true,'is_active'=>true,'created_at'=>$now,'updated_at'=>$now]);
+    expect(\Database\Seeders\CbcDifferentialSeeder::apply())->toBe(29)->and(\Database\Seeders\CbcDifferentialSeeder::apply())->toBe(29);
+    $active=DB::table('pathology_test_parameters')->where('pathology_test_id',$cbc)->where('is_active',true);
+    expect($active->count())->toBe(29)->and(DB::table('lab_reference_ranges')->where('pathology_test_id',$cbc)->where('is_active',true)->count())->toBe(29)
+        ->and(DB::table('pathology_test_parameters')->where('lab_parameter_id',$old)->value('is_active'))->toBe(0);
+    // Result Entry shows each range with the parameter's decimals; out-of-range values are flagged.
+    $order=ClinicalOrder::create(['inpatient_admission_id'=>$this->admission->id,'patient_id'=>$this->patient->id,'doctor_id'=>$this->sodium->doctor_id,'kind'=>'laboratory',
+        'selection_key'=>(string)Str::uuid(),'details'=>['id'=>$cbc,'text'=>'CBC'],'status'=>'processing','submitted_by'=>$this->lab->id]);
+    LabOrderTrack::create(['clinical_order_id'=>$order->id,'stage'=>'accepted','sample_no'=>'HM2600009','lab_sample_id'=>$this->serum]);
+    $this->get(route('pathology.results.form','HM2600009'))->assertOk()->assertSee('Neut%')->assertSee('4.00-10.00')->assertSee('0.108-0.282')->assertSee('100-300')->assertDontSee('Old CBC value');
+    $rows=app(\App\Services\Pathology\LabWorkflow::class)->resultSheet('HM2600009')->first()['rows'];
+    $values=$rows->mapWithKeys(fn($r)=>[$r['key']=>$r['required']?'5':''])->all();
+    $values[$rows->firstWhere('name','WBC')['key']]='12.07';
+    $this->post(route('pathology.results.store','HM2600009'),['values'=>[$order->id=>$values]])->assertSessionHasNoErrors();
+    $saved=collect(LabOrderTrack::where('clinical_order_id',$order->id)->sole()->results);
+    expect($saved->firstWhere('name','WBC')['flag'])->toBe('H')->and($saved->firstWhere('name','Neut%')['flag'])->toBe('L');
+});
+
 test('cancel lab request keeps billing correct and discharge approval needs finished tests',function(){
     $this->post(route('pathology.cancel.store',$this->hb),['reason'=>'x'])->assertSessionHasErrors();
     $this->post(route('pathology.cancel.store',$this->hb),['reason'=>'Doctor stopped it'])->assertSessionHasNoErrors();

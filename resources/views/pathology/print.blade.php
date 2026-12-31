@@ -38,14 +38,14 @@
             <div><b>Printed:</b> {{ now(config('app.timezone'))->format('d/m/Y H:i') }}</div>
         </div>
         <table>
-            <thead><tr><th>Test / Parameter</th><th>Result</th><th>Unit</th><th>Normal Range</th></tr></thead>
+            <thead><tr><th>Test / Parameter</th><th>Flag</th><th>Result</th><th>Unit</th><th>Reference Range</th></tr></thead>
             <tbody>
             @foreach($tracks->sortBy('clinical_order_id') as $t)
-                <tr class="test"><td colspan="4">{{ $t->order->details['text'] ?? 'Test' }} · Sample {{ $t->sample_no }} ({{ $t->sampleType?->sample_name }}) · Collected {{ $t->collected_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</td></tr>
+                <tr class="test"><td colspan="5">{{ $t->order->details['text'] ?? 'Test' }} · Sample {{ $t->sample_no }} ({{ $t->sampleType?->sample_name }}) · Collected {{ $t->collected_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</td></tr>
                 @foreach($t->results ?? [] as $r)
-                    <tr><td style="padding-left:18px">{{ $r['name'] }}</td><td class="{{ $r['flag'] ? 'flag' : '' }}">{{ $r['value'] }}{{ $r['flag'] ? ' '.$r['flag'] : '' }}</td><td>{{ $r['unit'] ?? '' }}</td><td>{{ $r['range'] ?? '' }}</td></tr>
+                    <tr><td style="padding-left:18px">{{ $r['name'] }}</td><td class="flag">{{ $r['flag'] }}</td><td class="{{ $r['flag'] ? 'flag' : '' }}">{{ $r['value'] }}</td><td>{{ $r['unit'] ?? '' }}</td><td>{{ $r['range'] ?? '' }}</td></tr>
                 @endforeach
-                @if($t->doctor_advice)<tr><td colspan="4"><b>Advice:</b> {{ $t->doctor_advice }}</td></tr>@endif
+                @if($t->doctor_advice)<tr><td colspan="5"><b>Advice:</b> {{ $t->doctor_advice }}</td></tr>@endif
             @endforeach
             </tbody>
         </table>

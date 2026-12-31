@@ -47,6 +47,7 @@
         <div><b>Status:</b>{{ $admission->status === 'discharged' ? 'Discharged'.($admission->discharged_at ? ' · '.$admission->discharged_at->timezone(config('app.timezone'))->format('d/m/Y H:i') : '') : ($notice ? 'Discharge intimation'.($notice->expected_discharge_at ? ' · '.\Carbon\CarbonImmutable::parse($notice->expected_discharge_at)->format('d/m/Y H:i') : '') : 'Admitted') }}</div>
         <div><b>Payment:</b><span class="ib-pay ib-pay-{{ $status }}">{{ $statusLabel }}</span></div>
         @if($notice || $labClearance)<div><b>Lab Clearance:</b>{{ $labClearance ? ucfirst($labClearance->status) : 'Waiting for Pathology' }}</div>@endif
+        @if($notice || ($radiologyClearance ?? null))<div><b>Radiology Clearance:</b>{{ ($radiologyClearance ?? null) ? ucfirst($radiologyClearance->status) : 'Waiting for Radiology' }}</div>@endif
     </section>
 
     @if(session('success'))<div class="ib-alert ib-alert-ok" role="status">{{ session('success') }}</div>@endif

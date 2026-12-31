@@ -47,7 +47,8 @@ class ReferenceRangeAudit
                     if (!in_array($row->sex, ['all','male','female'], true)) $issues['sex'] = 'Sex applicability is invalid.';
                     if (($row->age_min_days !== null && $row->age_min_days < 0) || ($row->age_max_days !== null && $row->age_max_days < 0) || ($row->age_min_days !== null && $row->age_max_days !== null && $row->age_min_days > $row->age_max_days)) $issues['age_max_days'] = 'Age boundaries are invalid.';
                     if ($row->lower_limit !== null && $row->upper_limit !== null && $this->decimal($row->lower_limit) > $this->decimal($row->upper_limit)) $issues['upper_limit'] = 'Lower limit exceeds upper limit.';
-                    if (!trim($row->unit ?? '') || ($row->labParameter?->unit && mb_strtolower(trim($row->unit)) !== mb_strtolower(trim($row->labParameter->unit)))) $issues['unit'] = 'Unit is missing or differs from the parameter unit.';
+                    // A unitless parameter (e.g. a ratio such as NLR) has no unit on its range either.
+                    if ((!trim($row->unit ?? '') && trim($row->labParameter?->unit ?? '') !== '') || ($row->labParameter?->unit && mb_strtolower(trim($row->unit)) !== mb_strtolower(trim($row->labParameter->unit)))) $issues['unit'] = 'Unit is missing or differs from the parameter unit.';
                     if ($row->labParameter && $row->labParameter->result_type !== 'numeric' && ($row->lower_limit !== null || $row->upper_limit !== null)) $issues['reference_text'] = 'A non-numeric parameter has numeric limits.';
                     if (!$row->effective_from || ($row->effective_to && $row->effective_from > $row->effective_to)) $issues['effective_to'] = 'Effective period is invalid.';
                     if (!$content) $warnings['clinical_content'] = 'Missing meaningful clinical reference limits or qualitative value. Administrative draft messages are not clinical values.';
